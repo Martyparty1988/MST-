@@ -42,6 +42,12 @@ export interface Project {
     medium: number;
     large: number;
   };
+  // NEW: Prices per piece for installers
+  tablePrices: {
+      small: number;
+      medium: number;
+      large: number;
+  };
   createdDate: number;
   lastSynced: number;
   tablesGenerated: boolean;
@@ -53,7 +59,7 @@ export interface TeamMember {
   name: string;
   email?: string; // Link to login
   role: string; // Job title (Installer, etc.)
-  hourlyRate: number;
+  hourlyRate: number; // Base rate for non-installation tasks
   isActive: boolean;
   currentProjectId?: string; // Assigned project
   phone?: string;
@@ -67,6 +73,7 @@ export interface AttendanceRecord {
   checkIn: number; // timestamp
   checkOut?: number; // timestamp
   type: 'Work' | 'Sick' | 'Vacation';
+  note?: string; // Optional note for specific attendance record
   synced: boolean;
 }
 

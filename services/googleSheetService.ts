@@ -92,7 +92,7 @@ export const importData = async (compressedData: string) => {
         if(!json) throw new Error("Decompression failed");
         const data: SyncPayload = JSON.parse(json);
         
-        await db.transaction('rw', db.projects, db.projectTables, db.team, db.attendance, async () => {
+        await (db as any).transaction('rw', db.projects, db.projectTables, db.team, db.attendance, async () => {
             // Strategy: Overwrite local data with cloud data
             // In a real app, you might want a smarter merge strategy
             await db.projects.clear();

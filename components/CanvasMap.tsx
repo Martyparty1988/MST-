@@ -1,42 +1,69 @@
 import React, { useRef, useEffect, useState, useCallback } from 'react';
 import { Table, TableStatus } from '../types';
+import { Crosshair, Hand, Paintbrush, AlertTriangle } from 'lucide-react';
 
 interface CanvasMapProps {
   tables: Table[];
   onTableClick: (tableId: string) => void;
+  onTableUpdate?: (tableId: string, status: TableStatus) => void;
+  highContrast?: boolean;
 }
 
-const CanvasMap: React.FC<CanvasMapProps> = ({ tables, onTableClick }) => {
+type InteractionMode = 'move' | 'paint_complete' | 'paint_issue';
+
+const CanvasMap: React.FC<CanvasMapProps> = ({ tables, onTableClick, onTableUpdate, highContrast = false }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [scale, setScale] = useState(1);
   const [offset, setOffset] = useState({ x: 50, y: 50 }); 
   const [isDragging, setIsDragging] = useState(false);
   const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
   const [lastTouchDistance, setLastTouchDistance] = useState<number | null>(null);
+  
+  // Interaction Mode State
+  const [mode, setMode] = useState<InteractionMode>('move');
+  const touchedTablesRef = useRef<Set<string>>(new Set());
 
   // Constants for drawing
   const TABLE_WIDTH = 45;
   const TABLE_HEIGHT = 25;
   const GAP = 15;
 
-  const drawCheckmark = (ctx: CanvasRenderingContext2D, x: number, y: number, size: number) => {
+  const vibrate = () => {
+      if (navigator.vibrate) navigator.vibrate(10);
+  };
+
+  const drawCheckmark = (ctx: CanvasRenderingContext2D, x: number, y: number, size: number, color: string) => {
     ctx.beginPath();
     ctx.moveTo(x + size * 0.2, y + size * 0.5);
     ctx.lineTo(x + size * 0.45, y + size * 0.8);
     ctx.lineTo(x + size * 0.8, y + size * 0.2);
-    ctx.strokeStyle = '#15803d'; 
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = color; 
+    ctx.lineWidth = 3; 
     ctx.stroke();
   };
 
-  const drawExclamation = (ctx: CanvasRenderingContext2D, x: number, y: number, size: number) => {
-    ctx.fillStyle = '#b91c1c';
-    ctx.beginPath();
-    ctx.arc(x + size / 2, y + size * 0.8, size * 0.1, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.roundRect(x + size * 0.4, y + size * 0.15, size * 0.2, size * 0.5, 2);
-    ctx.fill();
+  const drawExclamation = (ctx: CanvasRenderingContext2D, x: number, y: number, size: number, color: string) => {
+    ctx.fillStyle = color;
+    if (highContrast) {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(x + size * 0.3, y + size * 0.3);
+        ctx.lineTo(x + size * 0.7, y + size * 0.7);
+        ctx.moveTo(x + size * 0.7, y + size * 0.3);
+        ctx.lineTo(x + size * 0.3, y + size * 0.7);
+        ctx.stroke();
+    } else {
+        ctx.shadowColor = color;
+        ctx.shadowBlur = 10;
+        ctx.beginPath();
+        ctx.arc(x + size / 2, y + size * 0.8, size * 0.1, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.roundRect(x + size * 0.4, y + size * 0.15, size * 0.2, size * 0.5, 2);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+    }
   };
 
   const draw = useCallback((exportMode = false) => {
@@ -48,16 +75,27 @@ const CanvasMap: React.FC<CanvasMapProps> = ({ tables, onTableClick }) => {
     // Clear canvas
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     
-    // For export, allow solid background
-    if (exportMode) {
-        ctx.fillStyle = '#ffffff';
+    // Background Color
+    if (highContrast || exportMode) {
+        ctx.fillStyle = '#ffffff'; 
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+    } else {
+        // Dark Theme Background
+        ctx.fillStyle = '#020617'; 
         ctx.fillRect(0, 0, canvas.width, canvas.height);
     }
 
-    // Draw grid
+    // Grid Style
     const gridSize = 50 * scale;
-    ctx.strokeStyle = exportMode ? '#e2e8f0' : 'rgba(0,0,0,0.05)';
-    ctx.lineWidth = 1;
+    if (highContrast) {
+        ctx.strokeStyle = 'rgba(0,0,0,0.1)';
+        ctx.lineWidth = 1;
+    } else {
+        ctx.strokeStyle = 'rgba(255,255,255,0.05)'; // Faint white grid
+        ctx.lineWidth = 1;
+    }
+
+    // Draw Grid
     ctx.beginPath();
     for (let x = (offset.x % gridSize); x < canvas.width; x += gridSize) {
       ctx.moveTo(x, 0);
@@ -77,83 +115,153 @@ const CanvasMap: React.FC<CanvasMapProps> = ({ tables, onTableClick }) => {
       const drawX = table.x * (TABLE_WIDTH + GAP);
       const drawY = table.y * (TABLE_HEIGHT + GAP);
 
-      let fillColor = '#ffffff';
+      let fillColor = '#000000';
       let strokeColor = '#94a3b8';
-      let shadowColor = 'rgba(0,0,0,0.05)';
+      let shadowColor = 'transparent';
+      let textColor = '#64748b';
 
-      if (table.status === TableStatus.Completed) {
-        fillColor = '#dcfce7'; 
-        strokeColor = '#22c55e';
-        shadowColor = 'rgba(34, 197, 94, 0.2)';
-      } else if (table.status === TableStatus.Issue) {
-        fillColor = '#fee2e2'; 
-        strokeColor = '#ef4444'; 
-        shadowColor = 'rgba(239, 68, 68, 0.2)';
+      if (highContrast) {
+          // --- SUNLIGHT MODE STYLES ---
+          textColor = '#000000';
+          if (table.status === TableStatus.Completed) {
+              fillColor = '#000000'; 
+              strokeColor = '#000000';
+              textColor = '#ffffff'; 
+          } else if (table.status === TableStatus.Issue) {
+              fillColor = '#ffffff';
+              strokeColor = '#dc2626'; 
+          } else {
+              fillColor = '#ffffff';
+              strokeColor = '#000000';
+          }
+      } else {
+          // --- DARK NEON THEME STYLES ---
+          if (table.status === TableStatus.Completed) {
+            fillColor = 'rgba(16, 185, 129, 0.2)'; // Neon Green Translucent
+            strokeColor = '#10B981';
+            shadowColor = 'rgba(16, 185, 129, 0.4)';
+            textColor = '#10B981';
+          } else if (table.status === TableStatus.Issue) {
+            fillColor = 'rgba(244, 63, 94, 0.2)'; // Neon Red Translucent
+            strokeColor = '#F43F5E'; 
+            shadowColor = 'rgba(244, 63, 94, 0.4)';
+            textColor = '#F43F5E';
+          } else {
+            // Pending
+            fillColor = 'rgba(30, 41, 59, 0.5)'; // Dark Slate
+            strokeColor = '#475569'; // Slate border
+            textColor = '#64748b';
+          }
       }
 
-      // Shadow
-      ctx.fillStyle = shadowColor;
-      ctx.fillRect(drawX + 3, drawY + 3, TABLE_WIDTH, TABLE_HEIGHT);
+      // Glow effect for dark mode
+      if (!highContrast && table.status !== TableStatus.Pending) {
+          ctx.shadowColor = strokeColor;
+          ctx.shadowBlur = 10;
+      } else {
+          ctx.shadowBlur = 0;
+      }
 
       // Main Rect
       ctx.fillStyle = fillColor;
       ctx.strokeStyle = strokeColor;
-      ctx.lineWidth = table.status === TableStatus.Pending ? 1 : 2;
+      ctx.lineWidth = highContrast ? 2 : 1.5;
       
       ctx.beginPath();
       if (ctx.roundRect) {
-        ctx.roundRect(drawX, drawY, TABLE_WIDTH, TABLE_HEIGHT, 4);
+        ctx.roundRect(drawX, drawY, TABLE_WIDTH, TABLE_HEIGHT, highContrast ? 0 : 6); 
       } else {
         ctx.rect(drawX, drawY, TABLE_WIDTH, TABLE_HEIGHT);
       }
       ctx.fill();
       ctx.stroke();
 
+      ctx.shadowBlur = 0; // Reset shadow for text
+
       // Label
-      ctx.fillStyle = '#64748b';
-      ctx.font = 'bold 10px sans-serif';
+      ctx.fillStyle = textColor;
+      ctx.font = highContrast ? 'bold 12px monospace' : '600 10px sans-serif';
       ctx.textAlign = 'left';
       ctx.textBaseline = 'top';
       ctx.fillText(table.type, drawX + 4, drawY + 4);
 
       // Icon
       if (table.status === TableStatus.Completed) {
-        drawCheckmark(ctx, drawX + TABLE_WIDTH - 16, drawY + TABLE_HEIGHT - 16, 14);
+         drawCheckmark(ctx, drawX + TABLE_WIDTH - 16, drawY + TABLE_HEIGHT - 16, 14, highContrast ? '#ffffff' : '#10B981');
       } else if (table.status === TableStatus.Issue) {
-        drawExclamation(ctx, drawX + TABLE_WIDTH - 16, drawY + TABLE_HEIGHT - 16, 14);
-      } else {
-        ctx.strokeStyle = '#cbd5e1';
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.arc(drawX + TABLE_WIDTH - 8, drawY + TABLE_HEIGHT - 8, 3, 0, Math.PI * 2);
-        ctx.stroke();
-      }
+         drawExclamation(ctx, drawX + TABLE_WIDTH - 16, drawY + TABLE_HEIGHT - 16, 14, highContrast ? '#dc2626' : '#F43F5E');
+      } 
     });
 
     ctx.restore();
-  }, [tables, scale, offset]);
+  }, [tables, scale, offset, highContrast]);
 
   useEffect(() => {
     draw();
   }, [draw]);
 
+  // --- Logic for Paint Mode ---
+  const checkCollisionAndPaint = (clientX: number, clientY: number) => {
+    if (mode === 'move') return;
+
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    
+    const rect = canvas.getBoundingClientRect();
+    const x = (clientX - rect.left - offset.x) / scale;
+    const y = (clientY - rect.top - offset.y) / scale;
+
+    const touchedTable = tables.find(t => {
+      const tx = t.x * (TABLE_WIDTH + GAP);
+      const ty = t.y * (TABLE_HEIGHT + GAP);
+      return (
+        x >= tx &&
+        x <= tx + TABLE_WIDTH &&
+        y >= ty &&
+        y <= ty + TABLE_HEIGHT
+      );
+    });
+
+    if (touchedTable && onTableUpdate) {
+        if (touchedTablesRef.current.has(touchedTable.id)) return;
+        
+        const targetStatus = mode === 'paint_complete' ? TableStatus.Completed : TableStatus.Issue;
+        
+        if (touchedTable.status !== targetStatus) {
+            touchedTablesRef.current.add(touchedTable.id);
+            onTableUpdate(touchedTable.id, targetStatus);
+            vibrate(); 
+        }
+    }
+  };
+
   // Mouse Events
   const handleMouseDown = (e: React.MouseEvent) => {
     setIsDragging(true);
-    setDragStart({ x: e.clientX - offset.x, y: e.clientY - offset.y });
+    if (mode === 'move') {
+        setDragStart({ x: e.clientX - offset.x, y: e.clientY - offset.y });
+    } else {
+        touchedTablesRef.current.clear();
+        checkCollisionAndPaint(e.clientX, e.clientY);
+    }
   };
 
   const handleMouseMove = (e: React.MouseEvent) => {
-    if (isDragging) {
-      setOffset({
-        x: e.clientX - dragStart.x,
-        y: e.clientY - dragStart.y,
-      });
+    if (!isDragging) return;
+
+    if (mode === 'move') {
+        setOffset({
+            x: e.clientX - dragStart.x,
+            y: e.clientY - dragStart.y,
+        });
+    } else {
+        checkCollisionAndPaint(e.clientX, e.clientY);
     }
   };
 
   const handleMouseUp = () => {
     setIsDragging(false);
+    touchedTablesRef.current.clear();
   };
 
   const handleWheel = (e: React.WheelEvent) => {
@@ -164,13 +272,18 @@ const CanvasMap: React.FC<CanvasMapProps> = ({ tables, onTableClick }) => {
     setScale(newScale);
   };
 
-  // Touch Events (Pinch to Zoom)
+  // Touch Events (Pinch to Zoom or Paint)
   const handleTouchStart = (e: React.TouchEvent) => {
     if (e.touches.length === 1) {
         setIsDragging(true);
-        setDragStart({ x: e.touches[0].clientX - offset.x, y: e.touches[0].clientY - offset.y });
+        if (mode === 'move') {
+            setDragStart({ x: e.touches[0].clientX - offset.x, y: e.touches[0].clientY - offset.y });
+        } else {
+            touchedTablesRef.current.clear();
+            checkCollisionAndPaint(e.touches[0].clientX, e.touches[0].clientY);
+        }
     } else if (e.touches.length === 2) {
-        setIsDragging(false); // Stop dragging when pinching
+        setIsDragging(false); 
         const dist = Math.hypot(
             e.touches[0].clientX - e.touches[1].clientX,
             e.touches[0].clientY - e.touches[1].clientY
@@ -181,10 +294,15 @@ const CanvasMap: React.FC<CanvasMapProps> = ({ tables, onTableClick }) => {
 
   const handleTouchMove = (e: React.TouchEvent) => {
     if (e.touches.length === 1 && isDragging) {
-        setOffset({
-            x: e.touches[0].clientX - dragStart.x,
-            y: e.touches[0].clientY - dragStart.y,
-        });
+        if (mode === 'move') {
+            setOffset({
+                x: e.touches[0].clientX - dragStart.x,
+                y: e.touches[0].clientY - dragStart.y,
+            });
+        } else {
+            if(e.cancelable) e.preventDefault(); 
+            checkCollisionAndPaint(e.touches[0].clientX, e.touches[0].clientY);
+        }
     } else if (e.touches.length === 2 && lastTouchDistance) {
         const dist = Math.hypot(
             e.touches[0].clientX - e.touches[1].clientX,
@@ -192,7 +310,6 @@ const CanvasMap: React.FC<CanvasMapProps> = ({ tables, onTableClick }) => {
         );
         
         const delta = dist - lastTouchDistance;
-        // Sensitivity factor for pinch
         const zoomFactor = delta * 0.005; 
         const newScale = Math.min(Math.max(scale + zoomFactor, 0.2), 5);
         
@@ -204,10 +321,12 @@ const CanvasMap: React.FC<CanvasMapProps> = ({ tables, onTableClick }) => {
   const handleTouchEnd = () => {
     setIsDragging(false);
     setLastTouchDistance(null);
+    touchedTablesRef.current.clear();
   };
 
   const handleClick = (e: React.MouseEvent) => {
     if (isDragging) return; 
+    if (mode !== 'move') return; 
 
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -237,60 +356,90 @@ const CanvasMap: React.FC<CanvasMapProps> = ({ tables, onTableClick }) => {
       setOffset({x: 50, y: 50});
   };
 
-  const handleDownload = () => {
-      if(canvasRef.current) {
-          // Re-draw with solid background for export
-          draw(true);
-          const link = document.createElement('a');
-          link.download = `solar-park-plan-${Date.now()}.png`;
-          link.href = canvasRef.current.toDataURL();
-          link.click();
-          // Draw back normal state
-          setTimeout(() => draw(false), 100);
+  const handleGPSCenter = () => {
+      const firstPending = tables.find(t => t.status === TableStatus.Pending);
+      if (firstPending && canvasRef.current) {
+         const tx = firstPending.x * (TABLE_WIDTH + GAP);
+         const ty = firstPending.y * (TABLE_HEIGHT + GAP);
+         setOffset({
+             x: (canvasRef.current.width / 2) - (tx * scale),
+             y: (canvasRef.current.height / 2) - (ty * scale)
+         });
+      } else {
+         resetView();
       }
   };
 
   return (
-    <div className="relative w-full h-96 select-none bg-white/40 backdrop-blur-xl">
+    <div className={`relative w-full h-96 select-none overflow-hidden rounded-2xl border ${highContrast ? 'bg-white border-slate-900' : 'bg-slate-900 border-slate-700 shadow-2xl shadow-blue-900/10'}`}>
       
-      {/* Zoom Controls - Glass Pills */}
+      {/* TOOLBAR - Centered Top */}
+      <div className="absolute top-4 left-1/2 transform -translate-x-1/2 flex gap-1 bg-slate-900/80 backdrop-blur-md p-1.5 rounded-full shadow-lg border border-slate-700 z-20">
+          <button 
+            onClick={() => setMode('move')}
+            className={`p-2.5 rounded-full transition-all ${mode === 'move' ? 'bg-blue-600 text-white shadow-[0_0_10px_rgba(37,99,235,0.5)]' : 'text-slate-400 hover:text-white hover:bg-white/10'}`}
+          >
+              <Hand size={18} />
+          </button>
+          <button 
+            onClick={() => setMode('paint_complete')}
+            className={`p-2.5 rounded-full transition-all ${mode === 'paint_complete' ? 'bg-emerald-500 text-white shadow-[0_0_10px_rgba(16,185,129,0.5)]' : 'text-slate-400 hover:text-white hover:bg-white/10'}`}
+          >
+              <Paintbrush size={18} />
+          </button>
+          <button 
+            onClick={() => setMode('paint_issue')}
+            className={`p-2.5 rounded-full transition-all ${mode === 'paint_issue' ? 'bg-rose-500 text-white shadow-[0_0_10px_rgba(244,63,94,0.5)]' : 'text-slate-400 hover:text-white hover:bg-white/10'}`}
+          >
+              <AlertTriangle size={18} />
+          </button>
+      </div>
+
+      {/* Mode Indicator Overlay if Painting */}
+      {mode !== 'move' && (
+          <div className={`absolute top-0 left-0 w-full h-full pointer-events-none z-10 border-[4px] transition-colors opacity-40 ${mode === 'paint_complete' ? 'border-emerald-500' : 'border-rose-500'} rounded-2xl`}></div>
+      )}
+
+      {/* Zoom Controls */}
       <div className="absolute top-4 right-4 flex flex-col gap-2 z-10">
         <button 
-            className="w-10 h-10 flex items-center justify-center bg-white/70 backdrop-blur-md rounded-full shadow-lg border border-white/40 text-slate-700 hover:bg-white transition"
+            className={`w-10 h-10 flex items-center justify-center rounded-xl transition backdrop-blur-md border ${highContrast ? 'bg-white border-2 border-slate-900 text-black' : 'bg-slate-800/80 border-slate-600 text-slate-200 hover:bg-slate-700'}`}
             onClick={() => setScale(s => Math.min(s + 0.2, 5))}
         >
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/></svg>
         </button>
         <button 
-            className="w-10 h-10 flex items-center justify-center bg-white/70 backdrop-blur-md rounded-full shadow-lg border border-white/40 text-slate-700 hover:bg-white transition"
+            className={`w-10 h-10 flex items-center justify-center rounded-xl transition backdrop-blur-md border ${highContrast ? 'bg-white border-2 border-slate-900 text-black' : 'bg-slate-800/80 border-slate-600 text-slate-200 hover:bg-slate-700'}`}
             onClick={() => setScale(s => Math.max(s - 0.2, 0.2))}
         >
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="8" y1="11" x2="14" y2="11"/></svg>
         </button>
+        
+        {/* GPS Button */}
         <button 
-            className="w-10 h-10 flex items-center justify-center bg-white/70 backdrop-blur-md rounded-full shadow-lg border border-white/40 text-slate-700 hover:bg-white transition mt-2"
-            onClick={handleDownload}
-            title="Uložit jako obrázek"
+            className={`w-10 h-10 flex items-center justify-center rounded-xl transition mt-2 backdrop-blur-md border ${highContrast ? 'bg-white border-2 border-slate-900 text-blue-600' : 'bg-blue-600/80 border-blue-500 text-white hover:bg-blue-600'}`}
+            onClick={handleGPSCenter}
         >
-           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+           <Crosshair size={20} />
         </button>
+
         <button 
-            className="w-10 h-10 flex items-center justify-center bg-white/70 backdrop-blur-md rounded-full shadow-lg border border-white/40 text-slate-700 hover:bg-white transition"
+            className={`w-10 h-10 flex items-center justify-center rounded-xl transition backdrop-blur-md border ${highContrast ? 'bg-white border-2 border-slate-900 text-black' : 'bg-slate-800/80 border-slate-600 text-slate-200 hover:bg-slate-700'}`}
             onClick={resetView}
         >
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 2v6h6"/><path d="M21 12A9 9 0 0 0 6 5.3L3 8"/><path d="M21 22v-6h-6"/><path d="M3 12a9 9 0 0 0 15 6.7l3-2.7"/></svg>
         </button>
       </div>
 
-      <div className="absolute bottom-4 left-4 bg-black/60 backdrop-blur-md px-3 py-1 rounded-full text-xs font-mono text-white shadow-lg pointer-events-none">
-          Zoom: {Math.round(scale * 100)}%
+      <div className={`absolute bottom-4 left-4 px-3 py-1 rounded-lg text-xs font-mono shadow-lg pointer-events-none ${highContrast ? 'bg-white border border-slate-900 text-black' : 'bg-slate-900/80 border border-slate-700 text-slate-300'}`}>
+          Scale: {Math.round(scale * 100)}%
       </div>
 
       <canvas
         ref={canvasRef}
         width={800}
         height={600}
-        className="cursor-move w-full h-full touch-none"
+        className="cursor-crosshair w-full h-full touch-none"
         onMouseDown={handleMouseDown}
         onMouseMove={handleMouseMove}
         onMouseUp={handleMouseUp}

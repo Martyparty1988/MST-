@@ -1,5 +1,4 @@
-import { Dexie } from 'dexie';
-import type { Table as DexieTable } from 'dexie';
+import Dexie, { type Table as DexieTable } from 'dexie';
 import { Project, Table, TeamMember, AttendanceRecord, AccessLog, UserProfile } from './types';
 
 export class MSTDatabase extends Dexie {
@@ -13,7 +12,7 @@ export class MSTDatabase extends Dexie {
   constructor() {
     super('MST_DB');
     // Bump version to 5 to handle schema rename
-    this.version(5).stores({
+    (this as any).version(5).stores({
       projects: 'id, lastSynced',
       projectTables: 'id, projectId, status, completedBy',
       team: 'id, name, email, currentProjectId',

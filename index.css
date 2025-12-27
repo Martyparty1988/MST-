@@ -3,107 +3,181 @@
 @tailwind utilities;
 
 :root {
-  --glass-border: rgba(255, 255, 255, 0.25);
-  --glass-bg: rgba(255, 255, 255, 0.15);
-  --glass-shadow: 0 8px 32px 0 rgba(31, 38, 135, 0.15);
+  /* Enterprise Dark Theme Variables */
+  --bg-deep: #0B1120; /* Very dark navy/black */
+  --bg-surface: rgba(30, 41, 59, 0.7); /* Dark glass */
+  --primary-glow: rgba(56, 189, 248, 0.15); /* Sky blue glow */
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --text-primary: #F1F5F9;
+  --text-secondary: #94A3B8;
 }
 
 body {
   margin: 0;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen',
-    'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue',
-    sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen', 'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue', sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   
-  /* Animated Mesh Gradient Background */
-  background-color: #4158D0;
-  background-image: linear-gradient(43deg, #4158D0 0%, #C850C0 46%, #FFCC70 100%);
+  /* Deep Dark Gradient Background */
+  background-color: #020617;
+  background-image: 
+    radial-gradient(at 0% 0%, rgba(14, 165, 233, 0.15) 0px, transparent 50%),
+    radial-gradient(at 100% 100%, rgba(99, 102, 241, 0.15) 0px, transparent 50%);
+  
   background-attachment: fixed;
   background-size: cover;
   min-height: 100vh;
-  color: #1e293b;
+  color: var(--text-primary);
+  transition: background 0.3s ease;
 }
 
-/* Glassmorphism Utilities */
+/* --- COMPONENTS --- */
+
+/* Dark Glass Panel (Enterprise Card) */
 .glass-panel {
-  background: rgba(255, 255, 255, 0.25);
-  box-shadow: var(--glass-shadow);
+  background: rgba(15, 23, 42, 0.6); /* Slate-900 with opacity */
+  box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.3);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   border-radius: 20px;
-  border: 1px solid var(--glass-border);
+  border: 1px solid var(--border-subtle);
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-.glass-panel-darker {
-  background: rgba(255, 255, 255, 0.1);
-  box-shadow: var(--glass-shadow);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border-radius: 20px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
+.glass-panel:hover {
+  border-color: rgba(255, 255, 255, 0.15);
+  box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(56, 189, 248, 0.1);
 }
 
+/* Input Fields */
 .glass-input {
-  background: rgba(255, 255, 255, 0.2);
-  border: 1px solid rgba(255, 255, 255, 0.3);
-  backdrop-filter: blur(4px);
+  background: rgba(2, 6, 23, 0.5); /* Very dark */
+  border: 1px solid var(--border-subtle);
   border-radius: 12px;
-  padding: 12px;
-  color: #1e293b;
+  padding: 14px;
+  color: #F8FAFC;
   outline: none;
-  transition: all 0.2s;
+  font-weight: 500;
+  transition: all 0.2s ease;
+  width: 100%;
 }
 
 .glass-input::placeholder {
-  color: rgba(30, 41, 59, 0.5);
+  color: #475569;
 }
 
 .glass-input:focus {
-  background: rgba(255, 255, 255, 0.4);
-  border-color: rgba(255, 255, 255, 0.6);
-  box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.1);
+  border-color: #0EA5E9; /* Sky-500 */
+  box-shadow: 0 0 0 2px rgba(14, 165, 233, 0.2);
+  background: rgba(2, 6, 23, 0.8);
 }
 
+/* Buttons */
 .glass-button {
-  background: rgba(255, 255, 255, 0.3);
-  border: 1px solid rgba(255, 255, 255, 0.4);
-  backdrop-filter: blur(4px);
-  border-radius: 14px;
+  background: rgba(30, 41, 59, 0.4);
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
   font-weight: 600;
+  color: #E2E8F0;
   transition: all 0.2s;
+  letter-spacing: 0.025em;
 }
 
 .glass-button:active {
   transform: scale(0.98);
-  background: rgba(255, 255, 255, 0.5);
+  background: rgba(30, 41, 59, 0.6);
 }
 
+.glass-button:hover {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+/* Primary Action Button (Gradient) */
 .glass-button-primary {
-  background: rgba(37, 99, 235, 0.85); /* Blue-600 with opacity */
+  background: linear-gradient(135deg, #2563EB 0%, #0EA5E9 100%);
   color: white;
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  box-shadow: 0 4px 15px rgba(37, 99, 235, 0.4);
-  backdrop-filter: blur(4px);
-  border-radius: 14px;
-  font-weight: 600;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 4px 15px rgba(14, 165, 233, 0.4);
+  border-radius: 12px;
+  font-weight: 700;
+  text-shadow: 0 1px 2px rgba(0,0,0,0.2);
 }
 
 .glass-button-primary:active {
   transform: scale(0.98);
-  background: rgba(37, 99, 235, 0.95);
+  box-shadow: 0 2px 8px rgba(14, 165, 233, 0.3);
 }
 
-/* iOS-style toggle/list items */
-.ios-list-item {
-  background: rgba(255, 255, 255, 0.4);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.2);
+.glass-button-primary:hover {
+  filter: brightness(1.1);
 }
 
-.ios-list-item:last-child {
-  border-bottom: none;
+/* --- UTILITIES --- */
+.text-glow {
+  text-shadow: 0 0 20px rgba(14, 165, 233, 0.5);
 }
 
-.pb-safe {
-  padding-bottom: env(safe-area-inset-bottom);
+.border-glow {
+  box-shadow: 0 0 10px rgba(14, 165, 233, 0.3);
+}
+
+.animate-fade-in {
+  animation: fadeIn 0.4s ease-out forwards;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* --- SUNLIGHT MODE (High Contrast / Field Mode) --- */
+/* Keeps existing high contrast functionality but overrides heavily */
+body.sunlight-mode {
+  background-image: none;
+  background-color: #F8FAFC;
+  color: #0F172A;
+}
+
+body.sunlight-mode .glass-panel {
+  background: #FFFFFF;
+  border: 2px solid #0F172A;
+  box-shadow: 4px 4px 0px #0F172A;
+  backdrop-filter: none;
+  border-radius: 8px;
+  color: #0F172A;
+}
+
+body.sunlight-mode .glass-button {
+  background: #FFFFFF;
+  border: 2px solid #0F172A;
+  color: #0F172A;
+  box-shadow: 3px 3px 0px #0F172A;
+  border-radius: 6px;
+}
+
+body.sunlight-mode .glass-button:active {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0px #0F172A;
+}
+
+body.sunlight-mode .glass-button-primary {
+  background: #0F172A;
+  color: #FFFFFF;
+  border: 2px solid #0F172A;
+  box-shadow: 3px 3px 0px rgba(0,0,0,0.3);
+  border-radius: 6px;
+}
+
+body.sunlight-mode .glass-input {
+  background: #FFFFFF;
+  border: 2px solid #0F172A;
+  color: #000000;
+  border-radius: 6px;
+}
+
+body.sunlight-mode .text-slate-200,
+body.sunlight-mode .text-slate-400,
+body.sunlight-mode .text-slate-500 {
+  color: #334155 !important;
 }
