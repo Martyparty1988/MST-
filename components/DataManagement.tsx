@@ -1,15 +1,15 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef } from 'react';
 import { db } from '../db';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { 
     Database, CloudLightning, Save, Shield, 
     Download, Upload, Trash2, 
     Lock, Unlock, History, RefreshCw, LogOut, Clock,
-    FileJson, Server
+    Server, AlertTriangle
 } from 'lucide-react';
 import { setScriptUrl, getScriptUrl, syncData, fetchDataFromCloud } from '../services/googleSheetService';
 import LZString from 'lz-string';
-import { UserProfile } from '../types';
+import { UserProfile, TableStatus, TableType, Project, Table, TeamMember, AttendanceRecord } from '../types';
 
 interface Props {
     user: UserProfile;
@@ -32,12 +32,16 @@ const DataManagement: React.FC<Props> = ({ user, onLogout }) => {
     const isAdmin = user.role === 'admin';
 
     const logAction = async (action: string, details: string) => {
-        await db.logs.add({
-            action,
-            details,
-            timestamp: Date.now(),
-            user: user.name
-        });
+        try {
+            await db.logs.add({
+                action,
+                details,
+                timestamp: Date.now(),
+                user: user.name
+            });
+        } catch (e) {
+            console.error("Failed to log action", e);
+        }
     };
 
     const handleSync = async () => {
@@ -82,10 +86,9 @@ const DataManagement: React.FC<Props> = ({ user, onLogout }) => {
             const team = await db.team.toArray();
             const attendance = await db.attendance.toArray();
 
-            const payload = { projects, tables, team, attendance, version: 1, exportedAt: Date.now() };
+            const payload = { projects, tables, team, attendance, version: 2, exportedAt: Date.now() };
             const jsonString = JSON.stringify(payload);
             
-            // If encryption "enabled", we mock it by just compressing it (real encryption needs password input)
             const finalData = isEncrypted ? LZString.compressToEncodedURIComponent(jsonString) : jsonString;
             const fileName = `mst_backup_${new Date().toISOString().slice(0,10)}${isEncrypted ? '.mst' : '.json'}`;
 
@@ -110,46 +113,249 @@ const DataManagement: React.FC<Props> = ({ user, onLogout }) => {
         fileInputRef.current?.click();
     };
 
+    // --- HELPER: SANITIZE DATA ---
+    // Robust sanitization to prevent "Provided data is inadequate"
+    const sanitizeRecords = (records: any[], prefix: string) => {
+        if (!Array.isArray(records)) return [];
+        return records
+            .filter(r => r !== null && typeof r === 'object')
+            .map(r => {
+                const safeRecord = { ...r };
+                // Ensure ID exists and is a string. If it's missing, null, undefined, or empty string, generate one.
+                const hasValidId = safeRecord.id !== undefined && safeRecord.id !== null && String(safeRecord.id).trim() !== '';
+                
+                if (!hasValidId) {
+                    safeRecord.id = `${prefix}_${Math.random().toString(36).substring(2, 9)}_${Date.now()}`;
+                } else {
+                    safeRecord.id = String(safeRecord.id); // Force string
+                }
+                return safeRecord;
+            });
+    };
+
+    // --- MIGRATION LOGIC FOR OLD BACKUPS ---
+    const migrateLegacyData = (legacyData: any) => {
+        const newTeam: TeamMember[] = [];
+        const newProjects: Project[] = [];
+        const newTables: Table[] = [];
+        const newAttendance: AttendanceRecord[] = [];
+
+        console.log("Starting migration for:", legacyData);
+
+        // 1. Migrate Workers -> Team
+        if (Array.isArray(legacyData.workers)) {
+            legacyData.workers.forEach((w: any) => {
+                const wId = w.id ? String(w.id) : `worker_${Math.random().toString(36).substring(2, 9)}`;
+                const wName = w.name || 'Neznámý';
+                newTeam.push({
+                    id: wId,
+                    name: wName,
+                    email: `${wName.replace(/\s+/g, '.').toLowerCase()}@solar.cz`,
+                    role: 'Installer',
+                    hourlyRate: Number(w.rate) || 0,
+                    isActive: true,
+                    phone: '',
+                    currentProjectId: ''
+                });
+            });
+        }
+
+        // 2. Prepare Work Entry Lookup Map
+        const workEntryMap = new Map<string, any>();
+        if (Array.isArray(legacyData.workEntries)) {
+            legacyData.workEntries.forEach((entry: any) => {
+                if (entry && entry.type === 'task' && entry.table && entry.projectId) {
+                    const key = `${entry.projectId}_${entry.table}`;
+                    workEntryMap.set(key, entry);
+                }
+            });
+        }
+
+        // 3. Migrate Projects & Generate Tables
+        if (Array.isArray(legacyData.projects)) {
+            legacyData.projects.forEach((p: any) => {
+                const projectId = p.id ? String(p.id) : `proj_${Math.random().toString(36).substring(2, 9)}`;
+                
+                let countS = 0, countM = 0, countL = 0;
+                let currentX = 0;
+                let currentY = 0;
+                const MAX_WIDTH = 15; 
+
+                if (Array.isArray(p.tables)) {
+                    p.tables.forEach((tableName: string, index: number) => {
+                        const tNameStr = String(tableName);
+                        const entryKey = `${projectId}_${tNameStr}`;
+                        const entry = workEntryMap.get(entryKey);
+                        
+                        let type = TableType.Medium; 
+                        if (entry?.tableSize === 'small') type = TableType.Small;
+                        if (entry?.tableSize === 'large') type = TableType.Large;
+                        
+                        if (type === TableType.Small) countS++;
+                        else if (type === TableType.Medium) countM++;
+                        else countL++;
+
+                        const status = entry ? TableStatus.Completed : TableStatus.Pending;
+                        const completedDate = entry?.date ? new Date(entry.date).getTime() : undefined;
+                        let completedBy: string | undefined = undefined;
+                        if (entry?.workerIds && Array.isArray(entry.workerIds) && entry.workerIds.length > 0) {
+                            completedBy = String(entry.workerIds[0]);
+                        }
+
+                        // Sanitize ID chars to avoid issues
+                        const safeTableId = `${projectId}_${tNameStr.replace(/[^a-zA-Z0-9]/g, '_')}`;
+
+                        newTables.push({
+                            id: safeTableId,
+                            projectId: projectId,
+                            index: index,
+                            type: type,
+                            status: status,
+                            x: currentX,
+                            y: currentY,
+                            completedBy: completedBy,
+                            completedAt: isNaN(Number(completedDate)) ? undefined : completedDate
+                        });
+
+                        currentX++;
+                        if (currentX >= MAX_WIDTH) {
+                            currentX = 0;
+                            currentY++;
+                        }
+                    });
+                }
+
+                newProjects.push({
+                    id: projectId,
+                    name: p.name || 'Bez názvu',
+                    location: 'Import', 
+                    tableCounts: { small: countS, medium: countM, large: countL },
+                    tablePrices: { small: 0, medium: 0, large: 0 },
+                    createdDate: Date.now(),
+                    lastSynced: 0,
+                    tablesGenerated: true,
+                    assignedEmployees: Array.isArray(p.workerIds) ? p.workerIds.map(String) : []
+                });
+            });
+        }
+
+        // 4. Migrate Attendance
+        if (Array.isArray(legacyData.attendanceRecords)) {
+            legacyData.attendanceRecords.forEach((record: any) => {
+                if (record.presentWorkerIds && Array.isArray(record.presentWorkerIds)) {
+                    record.presentWorkerIds.forEach((workerId: string) => {
+                        const dateStr = record.date ? String(record.date).split('T')[0] : new Date().toISOString().split('T')[0];
+                        const dateObj = new Date(dateStr);
+                        const isValidDate = !isNaN(dateObj.getTime());
+                        const finalDateStr = isValidDate ? dateStr : new Date().toISOString().split('T')[0];
+                        const checkInTime = new Date(finalDateStr).setHours(7, 0, 0, 0);
+                        const checkOutTime = new Date(finalDateStr).setHours(16, 0, 0, 0);
+
+                        newAttendance.push({
+                            id: `att_${Math.random().toString(36).substring(2, 9)}`,
+                            memberId: String(workerId),
+                            date: finalDateStr,
+                            checkIn: checkInTime,
+                            checkOut: checkOutTime,
+                            type: 'Work',
+                            synced: true
+                        });
+                    });
+                }
+            });
+        }
+
+        return { projects: newProjects, tables: newTables, team: newTeam, attendance: newAttendance };
+    };
+
     const handleFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
         const file = event.target.files?.[0];
         if (!file) return;
 
         const reader = new FileReader();
+        
+        // Wrap logic in try-catch to catch "Script error" / parsing errors
         reader.onload = async (e) => {
             try {
                 const content = e.target?.result as string;
+                if (!content) return;
+
                 let data;
-                
-                if (content.startsWith('{') || content.startsWith('[')) {
+                // Robust parsing
+                try {
                     data = JSON.parse(content);
-                } else {
-                    const decompressed = LZString.decompressFromEncodedURIComponent(content);
-                    if (!decompressed) throw new Error("Nelze dekomprimovat/dešifrovat soubor.");
-                    data = JSON.parse(decompressed);
+                } catch {
+                    try {
+                        const decompressed = LZString.decompressFromEncodedURIComponent(content);
+                        if (!decompressed) throw new Error("Decompression result was null");
+                        data = JSON.parse(decompressed);
+                    } catch (lzErr) {
+                         throw new Error("Soubor není platný JSON ani MST backup.");
+                    }
                 }
 
-                if (window.confirm(`Obnovit data ze zálohy? (Projekty: ${data.projects?.length || 0}) \nPOZOR: Přepíše současná data!`)) {
+                if (!data) throw new Error("Prázdná data");
+
+                // DETECT LEGACY FORMAT (V1)
+                let finalData = data;
+                let isLegacy = false;
+                
+                if (Array.isArray(data.workers) && !data.team) {
+                    isLegacy = true;
+                    console.log("Legacy backup detected. Migrating...");
+                    finalData = migrateLegacyData(data);
+                }
+
+                // --- SANITIZE BEFORE INSERTION ---
+                const safeProjects = sanitizeRecords(finalData.projects, 'proj');
+                // Support both key names: 'tables' (legacy/export) or 'projectTables' (db schema)
+                const rawTables = finalData.tables || finalData.projectTables || [];
+                const safeTables = sanitizeRecords(rawTables, 'tbl');
+                const safeTeam = sanitizeRecords(finalData.team, 'team');
+                const safeAttendance = sanitizeRecords(finalData.attendance, 'att');
+
+                const projCount = safeProjects.length;
+                const tblCount = safeTables.length;
+                const teamCount = safeTeam.length;
+
+                const confirmMsg = isLegacy 
+                    ? `Stará záloha nalezena.\nProjekty: ${projCount}\nStoly: ${tblCount}\nPracovníci: ${teamCount}\n\nProvést migraci a import?`
+                    : `Obnovit data? (Projekty: ${projCount}) \nPOZOR: Přepíše současná data!`;
+
+                if (window.confirm(confirmMsg)) {
                      await (db as any).transaction('rw', db.projects, db.projectTables, db.team, db.attendance, async () => {
                         await db.projects.clear();
                         await db.projectTables.clear();
                         await db.team.clear();
                         await db.attendance.clear();
 
-                        if(data.projects) await db.projects.bulkAdd(data.projects);
-                        if(data.tables) await db.projectTables.bulkAdd(data.tables);
-                        if(data.team) await db.team.bulkAdd(data.team);
-                        if(data.attendance) await db.attendance.bulkAdd(data.attendance);
+                        if (safeProjects.length) await db.projects.bulkPut(safeProjects);
+                        if (safeTables.length) await db.projectTables.bulkPut(safeTables);
+                        if (safeTeam.length) await db.team.bulkPut(safeTeam);
+                        if (safeAttendance.length) await db.attendance.bulkPut(safeAttendance);
                     });
-                    logAction('IMPORT', 'Data restored from backup file');
+                    
+                    logAction('IMPORT', isLegacy ? 'Legacy V1 restored' : 'Backup V2 restored');
                     alert('Data úspěšně obnovena.');
+                    window.location.reload(); 
                 }
-            } catch (err) {
-                alert('Chyba importu: Neplatný formát souboru.');
-                console.error(err);
+            } catch (err: any) {
+                console.error("Import Failed:", err);
+                alert(`Chyba importu: ${err.message || 'Neznámá chyba'}`);
+            } finally {
+                if (fileInputRef.current) {
+                    fileInputRef.current.value = '';
+                }
             }
         };
+
+        reader.onerror = (e) => {
+            console.error("FileReader Error:", e);
+            alert('Chyba při čtení souboru.');
+            if (fileInputRef.current) fileInputRef.current.value = '';
+        };
+
         reader.readAsText(file);
-        event.target.value = '';
     };
 
     const handleClearLogs = async () => {
@@ -216,6 +422,9 @@ const DataManagement: React.FC<Props> = ({ user, onLogout }) => {
                             </button>
                             <input type="file" ref={fileInputRef} onChange={handleFileChange} className="hidden" accept=".json,.mst" />
                         </div>
+                        <p className="text-[9px] text-slate-500 mt-2 text-center flex items-center justify-center gap-1">
+                            <AlertTriangle size={10} /> Podporuje i starý formát záloh (v1.0)
+                        </p>
                     </div>
 
                     {/* 3. Cloud Configuration */}
@@ -325,7 +534,7 @@ const DataManagement: React.FC<Props> = ({ user, onLogout }) => {
 
             <div className="pt-2 text-center">
               <p className="text-[10px] uppercase tracking-[0.2em] text-slate-600 font-bold">
-                MST Systems v2.0
+                MST Systems v2.1
               </p>
             </div>
         </div>

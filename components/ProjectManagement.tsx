@@ -197,6 +197,24 @@ const ProjectManagement: React.FC<Props> = ({ user, highContrast }) => {
     }
   };
 
+  const handleAddNote = async (tableId: string, note: string) => {
+      // Since the Table schema doesn't have a 'note' field yet (based on types.ts),
+      // we will log this action to the audit log or just alert for now.
+      // In a real implementation, we would update the table record.
+      console.log(`Note for table ${tableId}: ${note}`);
+      
+      // Simulating action log
+      await db.logs.add({
+          action: 'NOTE_ADDED',
+          details: `Table ${tableId}: ${note}`,
+          timestamp: Date.now(),
+          user: user.name
+      });
+      
+      setLastActionMsg('Poznámka uložena do logu.');
+      setTimeout(() => setLastActionMsg(''), 3000);
+  };
+
   const getStats = (tables: Table[]) => {
       const total = tables.length;
       const completed = tables.filter(t => t.status === TableStatus.Completed).length;
@@ -445,6 +463,7 @@ const ProjectManagement: React.FC<Props> = ({ user, highContrast }) => {
                         tables={activeTables} 
                         onTableClick={toggleTableStatus} 
                         onTableUpdate={updateTableStatus}
+                        onAddNote={handleAddNote}
                         highContrast={highContrast} 
                     />
                 )}

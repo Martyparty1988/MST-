@@ -48,8 +48,12 @@ export const syncData = async (): Promise<{ success: boolean; message: string }>
     if (result.status === 'success') {
       // Update sync timestamps locally
       const now = Date.now();
-      await db.projects.where('id').anyOf(projects.map(p => p.id)).modify({ lastSynced: now });
-      await db.attendance.where('id').anyOf(attendance.map(a => a.id)).modify({ synced: true });
+      if (projects.length > 0) {
+        await db.projects.where('id').anyOf(projects.map(p => p.id)).modify({ lastSynced: now });
+      }
+      if (attendance.length > 0) {
+        await db.attendance.where('id').anyOf(attendance.map(a => a.id)).modify({ synced: true });
+      }
       return { success: true, message: 'Synchronizace proběhla úspěšně.' };
     } else {
       return { success: false, message: 'Chyba serveru: ' + result.message };
@@ -85,29 +89,72 @@ export const fetchDataFromCloud = async (): Promise<{ success: boolean; message:
     }
 };
 
+// Robust sanitization to prevent Dexie DataErrors
+const sanitize = (list: any[], prefix: string) => {
+    if (!Array.isArray(list)) return [];
+    return list
+        .filter(i => i && typeof i === 'object')
+        .map(i => {
+            const item = { ...i };
+            // Ensure ID exists and is a string. If it's missing, null, undefined, or empty string, generate one.
+            // Note: We accept number 0 as valid ID source, but convert to string "0".
+            const hasValidId = item.id !== undefined && item.id !== null && String(item.id).trim() !== '';
+            
+            if (!hasValidId) {
+                item.id = `${prefix}_${Math.random().toString(36).substring(2, 9)}_${Date.now()}`;
+            } else {
+                item.id = String(item.id);
+            }
+            return item;
+        });
+}
+
 export const importData = async (compressedData: string) => {
     // Decompress and populate DB
     try {
-        const json = LZString.decompressFromEncodedURIComponent(compressedData);
-        if(!json) throw new Error("Decompression failed");
-        const data: SyncPayload = JSON.parse(json);
+        let json: string | null = null;
+        try {
+            json = LZString.decompressFromEncodedURIComponent(compressedData);
+        } catch (lzError) {
+            console.error("LZString Decompression Error:", lzError);
+            return false;
+        }
+
+        if(!json) {
+            console.error("Decompression result is null/empty");
+            return false;
+        }
         
+        let data: any;
+        try {
+             data = JSON.parse(json);
+        } catch(e) {
+             console.error("JSON parse error", e);
+             return false;
+        }
+
+        if (!data) return false;
+        
+        const projects = sanitize(data.projects, 'proj');
+        const tables = sanitize(data.tables || data.projectTables, 'tbl');
+        const team = sanitize(data.team, 'team');
+        const attendance = sanitize(data.attendance, 'att');
+
         await (db as any).transaction('rw', db.projects, db.projectTables, db.team, db.attendance, async () => {
             // Strategy: Overwrite local data with cloud data
-            // In a real app, you might want a smarter merge strategy
             await db.projects.clear();
             await db.projectTables.clear();
             await db.team.clear();
             await db.attendance.clear();
 
-            if (data.projects) await db.projects.bulkPut(data.projects);
-            if (data.tables) await db.projectTables.bulkPut(data.tables);
-            if (data.team) await db.team.bulkPut(data.team);
-            if (data.attendance) await db.attendance.bulkPut(data.attendance);
+            if (projects.length) await db.projects.bulkPut(projects);
+            if (tables.length) await db.projectTables.bulkPut(tables);
+            if (team.length) await db.team.bulkPut(team);
+            if (attendance.length) await db.attendance.bulkPut(attendance);
         });
         return true;
     } catch (e) {
-        console.error(e);
+        console.error('Import Data Error:', e);
         return false;
     }
 }

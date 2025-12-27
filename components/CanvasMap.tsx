@@ -1,23 +1,27 @@
 import React, { useRef, useEffect, useState, useCallback } from 'react';
 import { Table, TableStatus } from '../types';
-import { Crosshair, Hand, Paintbrush, AlertTriangle } from 'lucide-react';
+import { Crosshair, Hand, Paintbrush, AlertTriangle, MessageSquare, RotateCcw, X, Check } from 'lucide-react';
 
 interface CanvasMapProps {
   tables: Table[];
   onTableClick: (tableId: string) => void;
   onTableUpdate?: (tableId: string, status: TableStatus) => void;
+  onAddNote?: (tableId: string, note: string) => void;
   highContrast?: boolean;
 }
 
 type InteractionMode = 'move' | 'paint_complete' | 'paint_issue';
 
-const CanvasMap: React.FC<CanvasMapProps> = ({ tables, onTableClick, onTableUpdate, highContrast = false }) => {
+const CanvasMap: React.FC<CanvasMapProps> = ({ tables, onTableClick, onTableUpdate, onAddNote, highContrast = false }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [scale, setScale] = useState(1);
   const [offset, setOffset] = useState({ x: 50, y: 50 }); 
   const [isDragging, setIsDragging] = useState(false);
   const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
   const [lastTouchDistance, setLastTouchDistance] = useState<number | null>(null);
+  
+  // Context Menu State
+  const [contextMenu, setContextMenu] = useState<{x: number, y: number, tableId: string} | null>(null);
   
   // Interaction Mode State
   const [mode, setMode] = useState<InteractionMode>('move');
@@ -120,6 +124,12 @@ const CanvasMap: React.FC<CanvasMapProps> = ({ tables, onTableClick, onTableUpda
       let shadowColor = 'transparent';
       let textColor = '#64748b';
 
+      // Highlight selected table for context menu
+      if (contextMenu && contextMenu.tableId === table.id) {
+          strokeColor = '#3B82F6'; // Blue highlight
+          shadowColor = 'rgba(59, 130, 246, 0.5)';
+      }
+
       if (highContrast) {
           // --- SUNLIGHT MODE STYLES ---
           textColor = '#000000';
@@ -132,7 +142,7 @@ const CanvasMap: React.FC<CanvasMapProps> = ({ tables, onTableClick, onTableUpda
               strokeColor = '#dc2626'; 
           } else {
               fillColor = '#ffffff';
-              strokeColor = '#000000';
+              strokeColor = contextMenu?.tableId === table.id ? '#2563EB' : '#000000';
           }
       } else {
           // --- DARK NEON THEME STYLES ---
@@ -149,14 +159,14 @@ const CanvasMap: React.FC<CanvasMapProps> = ({ tables, onTableClick, onTableUpda
           } else {
             // Pending
             fillColor = 'rgba(30, 41, 59, 0.5)'; // Dark Slate
-            strokeColor = '#475569'; // Slate border
+            strokeColor = contextMenu?.tableId === table.id ? '#60A5FA' : '#475569'; // Slate border or Blue if selected
             textColor = '#64748b';
           }
       }
 
-      // Glow effect for dark mode
-      if (!highContrast && table.status !== TableStatus.Pending) {
-          ctx.shadowColor = strokeColor;
+      // Glow effect for dark mode or selection
+      if (!highContrast && (table.status !== TableStatus.Pending || contextMenu?.tableId === table.id)) {
+          ctx.shadowColor = contextMenu?.tableId === table.id ? '#3B82F6' : strokeColor;
           ctx.shadowBlur = 10;
       } else {
           ctx.shadowBlur = 0;
@@ -194,7 +204,7 @@ const CanvasMap: React.FC<CanvasMapProps> = ({ tables, onTableClick, onTableUpda
     });
 
     ctx.restore();
-  }, [tables, scale, offset, highContrast]);
+  }, [tables, scale, offset, highContrast, contextMenu]);
 
   useEffect(() => {
     draw();
@@ -238,6 +248,9 @@ const CanvasMap: React.FC<CanvasMapProps> = ({ tables, onTableClick, onTableUpda
   // Mouse Events
   const handleMouseDown = (e: React.MouseEvent) => {
     setIsDragging(true);
+    // Close context menu if clicking elsewhere
+    if (contextMenu) setContextMenu(null);
+
     if (mode === 'move') {
         setDragStart({ x: e.clientX - offset.x, y: e.clientY - offset.y });
     } else {
@@ -270,10 +283,13 @@ const CanvasMap: React.FC<CanvasMapProps> = ({ tables, onTableClick, onTableUpda
     const delta = -e.deltaY * zoomSensitivity;
     const newScale = Math.min(Math.max(scale + delta, 0.2), 5);
     setScale(newScale);
+    // Close menu on zoom
+    setContextMenu(null);
   };
 
   // Touch Events (Pinch to Zoom or Paint)
   const handleTouchStart = (e: React.TouchEvent) => {
+    if (contextMenu) setContextMenu(null);
     if (e.touches.length === 1) {
         setIsDragging(true);
         if (mode === 'move') {
@@ -315,6 +331,7 @@ const CanvasMap: React.FC<CanvasMapProps> = ({ tables, onTableClick, onTableUpda
         
         setScale(newScale);
         setLastTouchDistance(dist);
+        setContextMenu(null);
     }
   };
 
@@ -326,34 +343,70 @@ const CanvasMap: React.FC<CanvasMapProps> = ({ tables, onTableClick, onTableUpda
 
   const handleClick = (e: React.MouseEvent) => {
     if (isDragging) return; 
-    if (mode !== 'move') return; 
-
-    const canvas = canvasRef.current;
-    if (!canvas) return;
     
-    const rect = canvas.getBoundingClientRect();
-    const clickX = (e.clientX - rect.left - offset.x) / scale;
-    const clickY = (e.clientY - rect.top - offset.y) / scale;
+    // In 'move' mode, we open the context menu instead of directly toggling
+    if (mode === 'move') {
+        const canvas = canvasRef.current;
+        if (!canvas) return;
+        
+        const rect = canvas.getBoundingClientRect();
+        const clickX = (e.clientX - rect.left - offset.x) / scale;
+        const clickY = (e.clientY - rect.top - offset.y) / scale;
 
-    const clickedTable = tables.find(t => {
-      const tx = t.x * (TABLE_WIDTH + GAP);
-      const ty = t.y * (TABLE_HEIGHT + GAP);
-      return (
-        clickX >= tx &&
-        clickX <= tx + TABLE_WIDTH &&
-        clickY >= ty &&
-        clickY <= ty + TABLE_HEIGHT
-      );
-    });
+        const clickedTable = tables.find(t => {
+          const tx = t.x * (TABLE_WIDTH + GAP);
+          const ty = t.y * (TABLE_HEIGHT + GAP);
+          return (
+            clickX >= tx &&
+            clickX <= tx + TABLE_WIDTH &&
+            clickY >= ty &&
+            clickY <= ty + TABLE_HEIGHT
+          );
+        });
 
-    if (clickedTable) {
-      onTableClick(clickedTable.id);
+        if (clickedTable) {
+            // Calculate screen coordinates for the menu
+            const drawX = clickedTable.x * (TABLE_WIDTH + GAP);
+            const drawY = clickedTable.y * (TABLE_HEIGHT + GAP);
+            
+            // Position relative to the container
+            const menuX = offset.x + (drawX * scale) + (TABLE_WIDTH * scale) / 2;
+            const menuY = offset.y + (drawY * scale);
+
+            setContextMenu({
+                x: menuX,
+                y: menuY - 10, // Just above the table
+                tableId: clickedTable.id
+            });
+            
+            // Haptic feedback
+            vibrate();
+        }
     }
+  };
+
+  const handleMenuAction = (action: 'pending' | 'issue' | 'note') => {
+      if (!contextMenu || !onTableUpdate) return;
+      
+      if (action === 'pending') {
+          onTableUpdate(contextMenu.tableId, TableStatus.Pending);
+      } else if (action === 'issue') {
+          onTableUpdate(contextMenu.tableId, TableStatus.Issue);
+      } else if (action === 'note') {
+          if (onAddNote) {
+              const note = prompt("Zadejte poznámku ke stolu:");
+              if (note) onAddNote(contextMenu.tableId, note);
+          } else {
+              alert("Funkce poznámek není dostupná.");
+          }
+      }
+      setContextMenu(null);
   };
 
   const resetView = () => {
       setScale(1);
       setOffset({x: 50, y: 50});
+      setContextMenu(null);
   };
 
   const handleGPSCenter = () => {
@@ -365,6 +418,7 @@ const CanvasMap: React.FC<CanvasMapProps> = ({ tables, onTableClick, onTableUpda
              x: (canvasRef.current.width / 2) - (tx * scale),
              y: (canvasRef.current.height / 2) - (ty * scale)
          });
+         setContextMenu(null);
       } else {
          resetView();
       }
@@ -376,19 +430,19 @@ const CanvasMap: React.FC<CanvasMapProps> = ({ tables, onTableClick, onTableUpda
       {/* TOOLBAR - Centered Top */}
       <div className="absolute top-4 left-1/2 transform -translate-x-1/2 flex gap-1 bg-slate-900/80 backdrop-blur-md p-1.5 rounded-full shadow-lg border border-slate-700 z-20">
           <button 
-            onClick={() => setMode('move')}
+            onClick={() => { setMode('move'); setContextMenu(null); }}
             className={`p-2.5 rounded-full transition-all ${mode === 'move' ? 'bg-blue-600 text-white shadow-[0_0_10px_rgba(37,99,235,0.5)]' : 'text-slate-400 hover:text-white hover:bg-white/10'}`}
           >
               <Hand size={18} />
           </button>
           <button 
-            onClick={() => setMode('paint_complete')}
+            onClick={() => { setMode('paint_complete'); setContextMenu(null); }}
             className={`p-2.5 rounded-full transition-all ${mode === 'paint_complete' ? 'bg-emerald-500 text-white shadow-[0_0_10px_rgba(16,185,129,0.5)]' : 'text-slate-400 hover:text-white hover:bg-white/10'}`}
           >
               <Paintbrush size={18} />
           </button>
           <button 
-            onClick={() => setMode('paint_issue')}
+            onClick={() => { setMode('paint_issue'); setContextMenu(null); }}
             className={`p-2.5 rounded-full transition-all ${mode === 'paint_issue' ? 'bg-rose-500 text-white shadow-[0_0_10px_rgba(244,63,94,0.5)]' : 'text-slate-400 hover:text-white hover:bg-white/10'}`}
           >
               <AlertTriangle size={18} />
@@ -398,6 +452,44 @@ const CanvasMap: React.FC<CanvasMapProps> = ({ tables, onTableClick, onTableUpda
       {/* Mode Indicator Overlay if Painting */}
       {mode !== 'move' && (
           <div className={`absolute top-0 left-0 w-full h-full pointer-events-none z-10 border-[4px] transition-colors opacity-40 ${mode === 'paint_complete' ? 'border-emerald-500' : 'border-rose-500'} rounded-2xl`}></div>
+      )}
+
+      {/* CONTEXT MENU POPUP */}
+      {contextMenu && (
+          <div 
+            className="absolute z-50 flex flex-col bg-slate-900/90 backdrop-blur-xl border border-white/20 rounded-xl shadow-[0_0_20px_rgba(0,0,0,0.5)] overflow-hidden animate-fade-in"
+            style={{ 
+                left: contextMenu.x, 
+                top: contextMenu.y,
+                transform: 'translate(-50%, -100%)' // Center above the point
+            }}
+          >
+              <div className="flex divide-x divide-white/10">
+                  <button 
+                    onClick={() => handleMenuAction('pending')}
+                    className="p-3 text-slate-300 hover:bg-white/10 hover:text-white transition-colors flex flex-col items-center gap-1 min-w-[60px]"
+                  >
+                      <RotateCcw size={18} />
+                      <span className="text-[9px] font-bold uppercase">Reset</span>
+                  </button>
+                  <button 
+                    onClick={() => handleMenuAction('issue')}
+                    className="p-3 text-rose-400 hover:bg-rose-900/40 hover:text-rose-200 transition-colors flex flex-col items-center gap-1 min-w-[60px]"
+                  >
+                      <AlertTriangle size={18} />
+                      <span className="text-[9px] font-bold uppercase">Problém</span>
+                  </button>
+                  <button 
+                    onClick={() => handleMenuAction('note')}
+                    className="p-3 text-blue-400 hover:bg-blue-900/40 hover:text-blue-200 transition-colors flex flex-col items-center gap-1 min-w-[60px]"
+                  >
+                      <MessageSquare size={18} />
+                      <span className="text-[9px] font-bold uppercase">Info</span>
+                  </button>
+              </div>
+              {/* Arrow Indicator */}
+              <div className="w-3 h-3 bg-slate-900/90 border-r border-b border-white/20 absolute bottom-0 left-1/2 -translate-x-1/2 translate-y-1/2 rotate-45"></div>
+          </div>
       )}
 
       {/* Zoom Controls */}

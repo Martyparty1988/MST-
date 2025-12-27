@@ -11,11 +11,11 @@ export class MSTDatabase extends Dexie {
 
   constructor() {
     super('MST_DB');
-    // Bump version to 5 to handle schema rename
-    (this as any).version(5).stores({
+    // Bump version to 11 to ensure schema integrity and index validity
+    (this as any).version(11).stores({
       projects: 'id, lastSynced',
       projectTables: 'id, projectId, status, completedBy',
-      team: 'id, name, email, currentProjectId',
+      team: 'id, name, email, currentProjectId, isActive',
       attendance: 'id, memberId, date, synced',
       logs: '++id, timestamp, action',
       users: 'id, email, role'

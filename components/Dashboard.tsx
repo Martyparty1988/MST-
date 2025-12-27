@@ -19,7 +19,8 @@ const Dashboard: React.FC<Props> = ({ user, onNavigate }) => {
 
     // Live Queries for Real-time Monitoring
     const projects = useLiveQuery(() => db.projects.toArray());
-    const team = useLiveQuery(() => db.team.where('isActive').equals('true').toArray());
+    // Fixed: Compare isActive with boolean true, not string 'true'
+    const team = useLiveQuery(() => db.team.where('isActive').equals(true).toArray());
     const issues = useLiveQuery(() => db.projectTables.where('status').equals(TableStatus.Issue).toArray());
     const attendanceToday = useLiveQuery(() => {
         const today = new Date().toISOString().split('T')[0];
