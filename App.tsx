@@ -1,16 +1,18 @@
 import React, { useState, useEffect } from 'react';
+import Dashboard from './components/Dashboard';
 import ProjectManagement from './components/ProjectManagement';
 import TeamManagement from './components/TeamManagement';
 import DataManagement from './components/DataManagement';
 import Login from './components/Login';
 import { syncData, fetchDataFromCloud } from './services/googleSheetService';
-import { LayoutGrid, Users, Database, CloudLightning, Loader2, Sun, Glasses, Activity } from 'lucide-react';
+import { LayoutGrid, Users, Database, CloudLightning, Loader2, Sun, Glasses, Activity, Home, Plus } from 'lucide-react';
 import { db } from './db';
 import { UserProfile } from './types';
 
 function App() {
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
-  const [page, setPage] = useState<'projects' | 'team' | 'data'>('projects');
+  // Added 'dashboard' to page state
+  const [page, setPage] = useState<'dashboard' | 'projects' | 'team' | 'data'>('dashboard');
   const [syncStatus, setSyncStatus] = useState('');
   const [isAutoSyncing, setIsAutoSyncing] = useState(false);
   const [isSunlightMode, setIsSunlightMode] = useState(() => {
@@ -22,7 +24,6 @@ function App() {
     const restoreSession = async () => {
         const users = await db.users.toArray();
         if (users.length > 0) {
-            // Restore the first user found for demo
             setCurrentUser(users[0]);
         }
     };
@@ -45,7 +46,7 @@ function App() {
 
   const handleLogin = (user: UserProfile) => {
       setCurrentUser(user);
-      setPage('projects');
+      setPage('dashboard');
   };
 
   const handleLogout = async () => {
@@ -60,7 +61,7 @@ function App() {
     setTimeout(() => setSyncStatus(''), 3000);
   };
 
-  // Background Auto-Import Logic (Only if Admin)
+  // Background Auto-Import Logic
   useEffect(() => {
     if (!currentUser || currentUser.role !== 'admin') return;
 
@@ -106,25 +107,21 @@ function App() {
   }
 
   return (
-    <div className={`min-h-screen flex flex-col font-sans transition-colors duration-300 ${isSunlightMode ? 'text-slate-900' : 'text-slate-200'}`}>
+    <div className={`min-h-screen flex flex-col font-sans transition-colors duration-300 ${isSunlightMode ? 'text-slate-900 bg-[#F8FAFC]' : 'text-slate-200 bg-[#020617]'}`}>
       
-      {/* Enterprise Header */}
+      {/* Enterprise Header (Simplified) */}
       <header className={`sticky top-0 z-50 border-b backdrop-blur-xl px-4 py-3 flex justify-between items-center transition-all ${isSunlightMode ? 'bg-white/90 border-slate-200' : 'bg-[#0B1120]/80 border-white/10'}`}>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3" onClick={() => setPage('dashboard')}>
            <div className={`w-9 h-9 rounded-lg flex items-center justify-center border shadow-sm ${isSunlightMode ? 'bg-slate-100 border-slate-300' : 'bg-slate-800 border-white/10'}`}>
               <Activity size={18} className="text-blue-500" />
            </div>
-          <div className="flex flex-col">
-              <h1 className={`font-bold text-sm tracking-tight leading-none ${isSunlightMode ? 'text-slate-900' : 'text-white'}`}>MST</h1>
-              <span className="text-[10px] opacity-60 font-bold uppercase tracking-wider">{currentUser.role === 'admin' ? 'Admin Console' : 'Field View'}</span>
-          </div>
+           <h1 className={`font-bold text-lg tracking-tight leading-none ${isSunlightMode ? 'text-slate-900' : 'text-white'}`}>MST</h1>
         </div>
 
         <div className="flex items-center gap-2">
             <button 
                 onClick={toggleSunlightMode}
                 className={`p-2 rounded-lg transition-all active:scale-95 ${isSunlightMode ? 'bg-slate-200 text-slate-800' : 'bg-white/5 text-slate-400 hover:text-yellow-400 hover:bg-white/10'}`}
-                title="Vysoký kontrast / Sunlight Mode"
             >
                 {isSunlightMode ? <Glasses size={18} strokeWidth={2.5}/> : <Sun size={18} />}
             </button>
@@ -138,45 +135,78 @@ function App() {
               }`}
             >
                 {isAutoSyncing || syncStatus ? <Loader2 size={14} className="animate-spin" /> : <CloudLightning size={14} />}
-                {syncStatus || 'SYNC'}
             </button>
         </div>
       </header>
 
-      {/* Navigation Pills */}
-      <div className={`px-4 mt-4 sticky top-[65px] z-40 transition-opacity ${isSunlightMode ? 'opacity-100' : 'opacity-100'}`}>
-        <div className={`p-1 flex justify-between items-center rounded-xl border backdrop-blur-xl ${isSunlightMode ? 'bg-slate-200/80 border-slate-300' : 'bg-slate-900/60 border-white/10 shadow-2xl'}`}>
-           
-           <button 
-              onClick={() => setPage('projects')}
-              className={`flex-1 flex items-center justify-center py-2.5 rounded-lg transition-all duration-300 gap-2 ${page === 'projects' ? (isSunlightMode ? 'bg-white text-black shadow-sm' : 'bg-slate-800 text-white shadow-lg shadow-blue-900/20 border border-white/10') : 'text-slate-500 hover:text-slate-300'}`}>
-              <LayoutGrid size={16} strokeWidth={page === 'projects' ? 2.5 : 2} />
-              <span className="text-[10px] font-bold uppercase tracking-wide">Projekty</span>
-           </button>
-           
-           <button 
-              onClick={() => setPage('team')}
-              className={`flex-1 flex items-center justify-center py-2.5 rounded-lg transition-all duration-300 gap-2 ${page === 'team' ? (isSunlightMode ? 'bg-white text-black shadow-sm' : 'bg-slate-800 text-white shadow-lg shadow-blue-900/20 border border-white/10') : 'text-slate-500 hover:text-slate-300'}`}>
-              <Users size={16} strokeWidth={page === 'team' ? 2.5 : 2} />
-              <span className="text-[10px] font-bold uppercase tracking-wide">Tým</span>
-           </button>
-           
-           <button 
-              onClick={() => setPage('data')}
-              className={`flex-1 flex items-center justify-center py-2.5 rounded-lg transition-all duration-300 gap-2 ${page === 'data' ? (isSunlightMode ? 'bg-white text-black shadow-sm' : 'bg-slate-800 text-white shadow-lg shadow-blue-900/20 border border-white/10') : 'text-slate-500 hover:text-slate-300'}`}>
-              <Database size={16} strokeWidth={page === 'data' ? 2.5 : 2} />
-              <span className="text-[10px] font-bold uppercase tracking-wide">Data</span>
-           </button>
-
-        </div>
-      </div>
-
       {/* Main Content Area */}
       <main className="flex-1 p-4 w-full max-w-lg mx-auto mb-6">
+        {page === 'dashboard' && <Dashboard user={currentUser} onNavigate={setPage} />}
         {page === 'projects' && <ProjectManagement user={currentUser} highContrast={isSunlightMode} />}
         {page === 'team' && <TeamManagement user={currentUser} />}
         {page === 'data' && <DataManagement user={currentUser} onLogout={handleLogout} />}
       </main>
+
+      {/* FAB (Floating Action Button) - Quick Action */}
+      <div className="fixed bottom-24 right-4 z-40">
+        <button 
+            onClick={() => setPage('projects')} // In future iterations, this opens a specific modal
+            className="w-14 h-14 rounded-full bg-gradient-to-r from-blue-600 to-cyan-500 shadow-[0_0_20px_rgba(37,99,235,0.5)] flex items-center justify-center text-white active:scale-90 transition-transform border border-white/20"
+        >
+            <Plus size={28} strokeWidth={3} />
+        </button>
+      </div>
+
+      {/* Bottom Navigation Bar (Fixed) */}
+      <nav className={`fixed bottom-0 w-full z-50 border-t pb-safe backdrop-blur-xl transition-colors ${
+          isSunlightMode 
+          ? 'bg-white border-slate-200' 
+          : 'bg-[#0B1120]/90 border-white/10'
+      }`}>
+        <div className="flex justify-around items-center h-16 max-w-lg mx-auto px-2">
+            <button 
+                onClick={() => setPage('dashboard')}
+                className={`flex flex-col items-center justify-center w-16 h-full gap-1 transition-all ${page === 'dashboard' ? 'text-blue-500' : 'text-slate-500 hover:text-slate-300'}`}
+            >
+                <div className={`p-1 rounded-xl transition-all ${page === 'dashboard' && !isSunlightMode ? 'bg-blue-500/10' : ''}`}>
+                    <Home size={22} strokeWidth={page === 'dashboard' ? 2.5 : 2} />
+                </div>
+                <span className="text-[10px] font-bold">Domů</span>
+            </button>
+
+            <button 
+                onClick={() => setPage('projects')}
+                className={`flex flex-col items-center justify-center w-16 h-full gap-1 transition-all ${page === 'projects' ? 'text-blue-500' : 'text-slate-500 hover:text-slate-300'}`}
+            >
+                <div className={`p-1 rounded-xl transition-all ${page === 'projects' && !isSunlightMode ? 'bg-blue-500/10' : ''}`}>
+                    <LayoutGrid size={22} strokeWidth={page === 'projects' ? 2.5 : 2} />
+                </div>
+                <span className="text-[10px] font-bold">Projekty</span>
+            </button>
+
+            <div className="w-12"></div> {/* Spacer for FAB visual balance if needed, though FAB is floating above right now */}
+
+            <button 
+                onClick={() => setPage('team')}
+                className={`flex flex-col items-center justify-center w-16 h-full gap-1 transition-all ${page === 'team' ? 'text-blue-500' : 'text-slate-500 hover:text-slate-300'}`}
+            >
+                <div className={`p-1 rounded-xl transition-all ${page === 'team' && !isSunlightMode ? 'bg-blue-500/10' : ''}`}>
+                    <Users size={22} strokeWidth={page === 'team' ? 2.5 : 2} />
+                </div>
+                <span className="text-[10px] font-bold">Tým</span>
+            </button>
+
+            <button 
+                onClick={() => setPage('data')}
+                className={`flex flex-col items-center justify-center w-16 h-full gap-1 transition-all ${page === 'data' ? 'text-blue-500' : 'text-slate-500 hover:text-slate-300'}`}
+            >
+                <div className={`p-1 rounded-xl transition-all ${page === 'data' && !isSunlightMode ? 'bg-blue-500/10' : ''}`}>
+                    <Database size={22} strokeWidth={page === 'data' ? 2.5 : 2} />
+                </div>
+                <span className="text-[10px] font-bold">Data</span>
+            </button>
+        </div>
+      </nav>
     </div>
   );
 }

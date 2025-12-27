@@ -31,6 +31,11 @@ body {
   transition: background 0.3s ease;
 }
 
+/* --- UTILITY: Safe Area for Bottom Nav --- */
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
 /* --- COMPONENTS --- */
 
 /* Dark Glass Panel (Enterprise Card) */
