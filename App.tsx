@@ -14,10 +14,43 @@ import { UserProfile } from './types';
 
 function App() {
     const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
-    // Added 'dashboard' to page state
     const [page, setPage] = useState<'dashboard' | 'projects' | 'team' | 'data' | 'performance' | 'tools'>('dashboard');
     const [syncStatus, setSyncStatus] = useState('');
     const [isAutoSyncing, setIsAutoSyncing] = useState(false);
+
+    // History API Navigation Support
+    const navigate = (newPage: typeof page) => {
+        if (page !== newPage) {
+            setPage(newPage);
+            window.history.pushState({ page: newPage }, '', `#${newPage}`);
+        }
+    };
+
+    useEffect(() => {
+        const handlePopState = (event: PopStateEvent) => {
+            if (event.state && event.state.page) {
+                setPage(event.state.page);
+            } else {
+                // Default to hash or dashboard
+                const hash = window.location.hash.replace('#', '') as any;
+                if (['dashboard', 'projects', 'team', 'data', 'performance', 'tools'].includes(hash)) {
+                    setPage(hash);
+                } else {
+                    setPage('dashboard');
+                }
+            }
+        };
+
+        window.addEventListener('popstate', handlePopState);
+
+        // Initial page from Hash
+        const hash = window.location.hash.replace('#', '') as any;
+        if (['dashboard', 'projects', 'team', 'data', 'performance', 'tools'].includes(hash)) {
+            setPage(hash);
+        }
+
+        return () => window.removeEventListener('popstate', handlePopState);
+    }, []);
 
     // Visual Feedback for Pending Changes
     const pendingChanges = useLiveQuery(() => db.syncQueue.where('status').equals('PENDING').count());
@@ -154,7 +187,7 @@ function App() {
 
             {/* Main Content Area */}
             <main className="flex-1 p-4 w-full max-w-lg mx-auto mb-6">
-                {page === 'dashboard' && <Dashboard user={currentUser} onNavigate={setPage} />}
+                {page === 'dashboard' && <Dashboard user={currentUser} onNavigate={navigate} />}
                 {page === 'projects' && <ProjectManagement user={currentUser} highContrast={isSunlightMode} />}
                 {page === 'team' && <TeamManagement user={currentUser} />}
                 {page === 'data' && <DataManagement user={currentUser} onLogout={handleLogout} />}
@@ -179,7 +212,7 @@ function App() {
                 }`}>
                 <div className="flex justify-around items-center h-16 max-w-lg mx-auto px-2">
                     <button
-                        onClick={() => setPage('dashboard')}
+                        onClick={() => navigate('dashboard')}
                         className={`flex flex-col items-center justify-center w-14 h-full gap-1 transition-all ${page === 'dashboard' ? 'text-blue-500' : 'text-slate-500 hover:text-slate-300'}`}
                     >
                         <Home size={20} strokeWidth={page === 'dashboard' ? 2.5 : 2} />
@@ -187,7 +220,7 @@ function App() {
                     </button>
 
                     <button
-                        onClick={() => setPage('projects')}
+                        onClick={() => navigate('projects')}
                         className={`flex flex-col items-center justify-center w-14 h-full gap-1 transition-all ${page === 'projects' ? 'text-blue-500' : 'text-slate-500 hover:text-slate-300'}`}
                     >
                         <LayoutGrid size={20} strokeWidth={page === 'projects' ? 2.5 : 2} />
@@ -198,7 +231,7 @@ function App() {
                     <div className="w-12"></div>
 
                     <button
-                        onClick={() => setPage('tools')}
+                        onClick={() => navigate('tools')}
                         className={`flex flex-col items-center justify-center w-14 h-full gap-1 transition-all ${page === 'tools' ? 'text-blue-500' : 'text-slate-500 hover:text-slate-300'}`}
                     >
                         <Wrench size={20} strokeWidth={page === 'tools' ? 2.5 : 2} />
@@ -206,7 +239,7 @@ function App() {
                     </button>
 
                     <button
-                        onClick={() => setPage('performance')}
+                        onClick={() => navigate('performance')}
                         className={`flex flex-col items-center justify-center w-14 h-full gap-1 transition-all ${page === 'performance' ? 'text-blue-500' : 'text-slate-500 hover:text-slate-300'}`}
                     >
                         <Trophy size={20} strokeWidth={page === 'performance' ? 2.5 : 2} />
