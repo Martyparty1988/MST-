@@ -22,7 +22,8 @@ function App() {
     const navigate = (newPage: typeof page) => {
         if (page !== newPage) {
             setPage(newPage);
-            window.history.pushState({ page: newPage }, '', `#${newPage}`);
+            const currentParams = window.location.search;
+            window.history.pushState({ page: newPage }, '', `${currentParams}#${newPage}`);
         }
     };
 
@@ -43,10 +44,14 @@ function App() {
 
         window.addEventListener('popstate', handlePopState);
 
-        // Initial page from Hash
+        // Initial page from Hash or Query Param
+        const params = new URLSearchParams(window.location.search);
         const hash = window.location.hash.replace('#', '') as any;
+
         if (['dashboard', 'projects', 'team', 'data', 'performance', 'tools'].includes(hash)) {
             setPage(hash);
+        } else if (params.get('tab')) {
+            setPage('team');
         }
 
         return () => window.removeEventListener('popstate', handlePopState);
@@ -189,7 +194,15 @@ function App() {
             <main className="flex-1 p-4 w-full max-w-lg mx-auto mb-6">
                 {page === 'dashboard' && <Dashboard user={currentUser} onNavigate={navigate} />}
                 {page === 'projects' && <ProjectManagement user={currentUser} highContrast={isSunlightMode} />}
-                {page === 'team' && <TeamManagement user={currentUser} />}
+                {page === 'team' && (
+                    <TeamManagement
+                        user={currentUser}
+                        initialTab={(() => {
+                            const t = new URLSearchParams(window.location.search).get('tab');
+                            return (t === 'stats' ? 'performance' : t) as any;
+                        })()}
+                    />
+                )}
                 {page === 'data' && <DataManagement user={currentUser} onLogout={handleLogout} />}
                 {page === 'performance' && <Performance user={currentUser} />}
                 {page === 'tools' && <ToolsManagement user={currentUser} />}
@@ -229,6 +242,14 @@ function App() {
 
                     {/* Middle Spacer for FAB */}
                     <div className="w-12"></div>
+
+                    <button
+                        onClick={() => navigate('team')}
+                        className={`flex flex-col items-center justify-center w-14 h-full gap-1 transition-all ${page === 'team' ? 'text-blue-500' : 'text-slate-500 hover:text-slate-300'}`}
+                    >
+                        <Users size={20} strokeWidth={page === 'team' ? 2.5 : 2} />
+                        <span className="text-[9px] font-bold">Tým</span>
+                    </button>
 
                     <button
                         onClick={() => navigate('tools')}

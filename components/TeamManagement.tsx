@@ -3,7 +3,7 @@ import { db } from '../db';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
     UserPlus, Clock, LogIn, LogOut, Search,
-    Briefcase, Calendar, Trophy, Zap,
+    Briefcase, Calendar, Trophy, Zap, Award,
     MoreHorizontal, Pencil, Trash2, Phone, X, Check,
     AlertCircle, Palmtree, Mail, Banknote, Signal, SignalZero,
     Medal, Star, Crown, MessageSquare, TrendingUp
@@ -16,16 +16,17 @@ const generateId = () => {
 
 interface Props {
     user: UserProfile;
+    initialTab?: 'members' | 'attendance' | 'performance';
 }
 
 // Badge Component - Neon Industrial Style
 const RankBadge = ({ rate }: { rate: number }) => {
-    let badge = { icon: <Briefcase size={12} />, label: 'Novouš', color: 'bg-slate-800 text-slate-400 border-slate-700' };
+    let badge = { icon: <Star size={12} />, label: 'Nováček', color: 'bg-slate-800 text-slate-400 border-slate-700' };
 
-    if (rate > 500) badge = { icon: <Zap size={12} />, label: 'Raketa', color: 'bg-purple-900/30 text-purple-400 border-purple-500/50 shadow-[0_0_10px_rgba(168,85,247,0.2)]' };
-    else if (rate > 350) badge = { icon: <Crown size={12} />, label: 'Borec', color: 'bg-amber-900/30 text-amber-400 border-amber-500/50 shadow-[0_0_10px_rgba(245,158,11,0.2)]' };
-    else if (rate > 250) badge = { icon: <Star size={12} />, label: 'Profík', color: 'bg-blue-900/30 text-blue-400 border-blue-500/50 shadow-[0_0_10px_rgba(59,130,246,0.2)]' };
-    else if (rate > 150) badge = { icon: <Medal size={12} />, label: 'Makač', color: 'bg-orange-900/30 text-orange-400 border-orange-500/50' };
+    if (rate > 200000) badge = { icon: <Crown size={12} />, label: 'Mistr', color: 'bg-amber-900/30 text-amber-400 border-amber-500/50 shadow-[0_0_10px_rgba(245,158,11,0.2)]' };
+    else if (rate > 75000) badge = { icon: <Award size={12} />, label: 'Profík', color: 'bg-purple-900/30 text-purple-400 border-purple-500/50 shadow-[0_0_10px_rgba(168,85,247,0.2)]' };
+    else if (rate > 25000) badge = { icon: <Zap size={12} />, label: 'Zkušený', color: 'bg-blue-900/30 text-blue-400 border-blue-500/50 shadow-[0_0_10px_rgba(59,130,246,0.2)]' };
+    else badge = { icon: <Star size={12} />, label: 'Nováček', color: 'bg-slate-800 text-slate-400 border-slate-700' };
 
     return (
         <span className={`inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded border font-bold uppercase tracking-wider ${badge.color}`}>
@@ -34,8 +35,8 @@ const RankBadge = ({ rate }: { rate: number }) => {
     );
 };
 
-const TeamManagement: React.FC<Props> = ({ user }) => {
-    const [tab, setTab] = useState<'members' | 'attendance' | 'performance'>('members');
+const TeamManagement: React.FC<Props> = ({ user, initialTab }) => {
+    const [tab, setTab] = useState<'members' | 'attendance' | 'performance'>(initialTab || 'members');
 
     // State for Members
     const [searchQuery, setSearchQuery] = useState('');
@@ -45,6 +46,13 @@ const TeamManagement: React.FC<Props> = ({ user }) => {
 
     // State for Attendance Notes
     const [attendanceNotes, setAttendanceNotes] = useState<{ [key: string]: string }>({});
+
+    // Sync tab with prop (for deep linking)
+    useEffect(() => {
+        if (initialTab) {
+            setTab(initialTab);
+        }
+    }, [initialTab]);
 
     const isAdmin = user.role === 'admin';
 
@@ -165,24 +173,28 @@ const TeamManagement: React.FC<Props> = ({ user }) => {
     );
 
     const getMemberStats = (memberId: string) => {
-        if (!attendanceAll || !tables || !projects) return { hours: 0, earnings: 0, tables: 0, effectiveRate: 0 };
+        if (!attendanceAll || !tables || !projects || !allTeam) return { hours: 0, earnings: 0, tables: 0, effectiveRate: 0 };
 
+        const member = allTeam.find(m => m.id === memberId);
         const records = attendanceAll.filter(a => a.memberId === memberId && a.type === 'Work' && a.checkOut);
         const totalMs = records.reduce((acc, r) => acc + ((r.checkOut || 0) - r.checkIn), 0);
         const hours = Math.round((totalMs / 3600000) * 10) / 10;
 
+        const hourlyPay = hours * (member?.hourlyRate || 0);
+
         const memberTables = tables.filter(t => t.completedBy === memberId);
-        let totalEarnings = 0;
+        let pieceworkEarnings = 0;
 
         memberTables.forEach(t => {
             const proj = projects.find(p => p.id === t.projectId);
             if (proj && proj.tablePrices) {
-                if (t.type === TableType.Small) totalEarnings += (proj.tablePrices.small || 0);
-                else if (t.type === TableType.Medium) totalEarnings += (proj.tablePrices.medium || 0);
-                else if (t.type === TableType.Large) totalEarnings += (proj.tablePrices.large || 0);
+                if (t.type === TableType.Small) pieceworkEarnings += (proj.tablePrices.small || 0);
+                else if (t.type === TableType.Medium) pieceworkEarnings += (proj.tablePrices.medium || 0);
+                else if (t.type === TableType.Large) pieceworkEarnings += (proj.tablePrices.large || 0);
             }
         });
 
+        const totalEarnings = hourlyPay + pieceworkEarnings;
         const effectiveRate = hours > 0 ? Math.round(totalEarnings / hours) : 0;
 
         return {
@@ -199,22 +211,22 @@ const TeamManagement: React.FC<Props> = ({ user }) => {
             {/* Tab Navigation */}
             <div className="glass-panel p-1.5 flex justify-between items-center shadow-lg bg-slate-900/50 backdrop-blur-2xl sticky top-20 z-30 border border-white/5">
                 <button
-                    onClick={() => setTab('members')}
-                    className={`flex-1 flex items-center justify-center py-2 rounded-lg transition-all duration-300 gap-1.5 ${tab === 'members' ? 'bg-slate-800 shadow-lg text-blue-400 border border-white/5' : 'text-slate-500 hover:text-white'}`}>
-                    <Briefcase size={16} strokeWidth={2.5} />
-                    <span className="text-[10px] font-bold uppercase tracking-wide">Profily</span>
-                </button>
-                <button
                     onClick={() => setTab('attendance')}
                     className={`flex-1 flex items-center justify-center py-2 rounded-lg transition-all duration-300 gap-1.5 ${tab === 'attendance' ? 'bg-slate-800 shadow-lg text-blue-400 border border-white/5' : 'text-slate-500 hover:text-white'}`}>
                     <Calendar size={16} strokeWidth={2.5} />
                     <span className="text-[10px] font-bold uppercase tracking-wide">Docházka</span>
                 </button>
                 <button
+                    onClick={() => setTab('members')}
+                    className={`flex-1 flex items-center justify-center py-2 rounded-lg transition-all duration-300 gap-1.5 ${tab === 'members' ? 'bg-slate-800 shadow-lg text-blue-400 border border-white/5' : 'text-slate-500 hover:text-white'}`}>
+                    <Briefcase size={16} strokeWidth={2.5} />
+                    <span className="text-[10px] font-bold uppercase tracking-wide">Profily</span>
+                </button>
+                <button
                     onClick={() => setTab('performance')}
                     className={`flex-1 flex items-center justify-center py-2 rounded-lg transition-all duration-300 gap-1.5 ${tab === 'performance' ? 'bg-slate-800 shadow-lg text-blue-400 border border-white/5' : 'text-slate-500 hover:text-white'}`}>
                     <Trophy size={16} strokeWidth={2.5} />
-                    <span className="text-[10px] font-bold uppercase tracking-wide">Efektivita</span>
+                    <span className="text-[10px] font-bold uppercase tracking-wide">Statistiky</span>
                 </button>
             </div>
 
@@ -266,7 +278,7 @@ const TeamManagement: React.FC<Props> = ({ user }) => {
                                                     <h3 className="font-bold text-white text-lg leading-tight truncate">{member.name}</h3>
                                                     <div className="flex items-center gap-2 mt-1">
                                                         <p className="text-xs text-slate-500 font-medium">{member.role}</p>
-                                                        <RankBadge rate={stats.effectiveRate} />
+                                                        <RankBadge rate={stats.earnings} />
                                                     </div>
                                                 </div>
                                                 <div className="flex items-center gap-1 opacity-70">
@@ -442,7 +454,7 @@ const TeamManagement: React.FC<Props> = ({ user }) => {
                     {/* 7-DAY PERFORMANCE CHART */}
                     <div className="glass-panel p-4">
                         <h4 className="font-bold text-emerald-400 mb-4 flex items-center gap-2 uppercase tracking-wide text-xs">
-                            <TrendingUp size={16} /> Posledních 7 dní (kWp vs h)
+                            <TrendingUp size={16} /> Výkon za 7 dní (kWp vs h)
                         </h4>
 
                         <div className="h-40 flex items-end justify-between gap-1 px-1 mb-6">
@@ -501,12 +513,12 @@ const TeamManagement: React.FC<Props> = ({ user }) => {
                     {/* LEADERBOARD */}
                     <div className="glass-panel p-4">
                         <h4 className="font-bold text-amber-400 mb-4 flex items-center gap-2 uppercase tracking-wide text-xs">
-                            <Crown size={16} /> Síň slávy (Kč/h)
+                            <Crown size={16} /> Síň slávy (Celkové výdělky)
                         </h4>
                         <div className="space-y-3">
                             {team && [...team]
                                 .map(m => ({ member: m, stats: getMemberStats(m.id) }))
-                                .sort((a, b) => b.stats.effectiveRate - a.stats.effectiveRate)
+                                .sort((a, b) => b.stats.earnings - a.stats.earnings)
                                 .slice(0, 5) // Top 5
                                 .map((item, index) => {
                                     const isTop3 = index < 3;
@@ -519,12 +531,12 @@ const TeamManagement: React.FC<Props> = ({ user }) => {
                                                 <div className={`font-bold ${color}`}>{icon}</div>
                                                 <div className="flex flex-col">
                                                     <span className="text-xs font-bold text-white">{item.member.name}</span>
-                                                    <RankBadge rate={item.stats.effectiveRate} />
+                                                    <RankBadge rate={item.stats.earnings} />
                                                 </div>
                                             </div>
                                             <div className="text-right">
-                                                <div className="text-sm font-black text-white">{item.stats.effectiveRate} Kč</div>
-                                                <div className="text-[10px] text-slate-500 uppercase font-bold">za hodinu</div>
+                                                <div className="text-sm font-black text-white">{item.stats.earnings.toLocaleString()} Kč</div>
+                                                <div className="text-[10px] text-slate-500 uppercase font-bold">celkem</div>
                                             </div>
                                         </div>
                                     )
