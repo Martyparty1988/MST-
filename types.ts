@@ -44,9 +44,9 @@ export interface Project {
   };
   // NEW: Prices per piece for installers
   tablePrices: {
-      small: number;
-      medium: number;
-      large: number;
+    small: number;
+    medium: number;
+    large: number;
   };
   createdDate: number;
   lastSynced: number;
@@ -78,11 +78,11 @@ export interface AttendanceRecord {
 }
 
 export interface AccessLog {
-    id?: number;
-    action: string;
-    details: string;
-    timestamp: number;
-    user: string;
+  id?: number;
+  action: string;
+  details: string;
+  timestamp: number;
+  user: string;
 }
 
 // Interfaces for Google Sheets Sync
@@ -91,4 +91,22 @@ export interface SyncPayload {
   tables: Table[]; // Only send updated tables in real app to save bandwidth
   team: TeamMember[];
   attendance: AttendanceRecord[];
+}
+
+export interface Tool {
+  id: string;
+  name: string;
+  type: 'PowerTool' | 'HandTool' | 'Other';
+  status: 'Available' | 'Borrowed' | 'Broken' | 'Lost';
+  borrowedBy?: string; // TeamMember ID
+  borrowedAt?: number; // timestamp
+  notes?: string;
+}
+
+export interface SyncQueueItem {
+  id?: number;
+  action: 'UPDATE_TABLE' | 'UPDATE_PROJECT' | 'UPDATE_ATTENDANCE' | 'UPDATE_TOOL';
+  payload: any;
+  timestamp: number;
+  status: 'PENDING' | 'SYNCED' | 'FAILED';
 }

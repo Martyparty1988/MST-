@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { db } from '../db';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { 
-    Sun, CloudRain, Wind, AlertTriangle, 
+import {
+    AlertTriangle,
     CheckCircle, Users, Activity, ArrowRight,
     TrendingUp, Calendar
 } from 'lucide-react';
@@ -10,12 +10,11 @@ import { UserProfile, TableStatus } from '../types';
 
 interface Props {
     user: UserProfile;
-    onNavigate: (page: 'projects' | 'team' | 'data') => void;
+    onNavigate: (page: 'projects' | 'team' | 'data' | 'performance' | 'tools') => void;
 }
 
 const Dashboard: React.FC<Props> = ({ user, onNavigate }) => {
-    // Mock Weather Data (In real app, fetch from OpenWeatherMap API)
-    const [weather] = useState({ temp: 22, condition: 'Slunečno', wind: 12 });
+
 
     // Live Queries for Real-time Monitoring
     const projects = useLiveQuery(() => db.projects.toArray());
@@ -46,38 +45,12 @@ const Dashboard: React.FC<Props> = ({ user, onNavigate }) => {
                 </div>
             </div>
 
-            {/* 1. WEATHER WIDGET (MUST HAVE) */}
-            <div className="glass-panel p-5 relative overflow-hidden group">
-                {/* Background Decor */}
-                <div className="absolute -right-4 -top-4 w-24 h-24 bg-yellow-500/10 rounded-full blur-2xl group-hover:bg-yellow-500/20 transition-all"></div>
-                
-                <div className="flex justify-between items-start relative z-10">
-                    <div>
-                        <div className="flex items-center gap-2 mb-1">
-                            <Sun className="text-yellow-400" size={24} />
-                            <span className="text-lg font-bold text-white">Praha, staveniště</span>
-                        </div>
-                        <div className="text-4xl font-black text-white tracking-tighter">
-                            {weather.temp}°C
-                        </div>
-                        <p className="text-slate-400 text-sm font-medium">{weather.condition}</p>
-                    </div>
-                    
-                    <div className="text-right space-y-1">
-                        <div className="flex items-center justify-end gap-1 text-slate-400 text-xs font-bold">
-                            <Wind size={12} /> {weather.wind} km/h
-                        </div>
-                        <div className="flex items-center justify-end gap-1 text-slate-400 text-xs font-bold">
-                            <CloudRain size={12} /> 0%
-                        </div>
-                    </div>
-                </div>
-            </div>
+
 
             {/* 2. REAL-TIME STATS (Dashboard Cards) */}
             <div className="grid grid-cols-2 gap-3">
                 {/* Active Issues Alert */}
-                <div 
+                <div
                     onClick={() => onNavigate('projects')}
                     className={`glass-panel p-4 border-l-4 ${activeIssuesCount > 0 ? 'border-l-rose-500 bg-rose-900/10' : 'border-l-emerald-500'} cursor-pointer active:scale-95 transition-all`}
                 >
@@ -92,7 +65,7 @@ const Dashboard: React.FC<Props> = ({ user, onNavigate }) => {
                 </div>
 
                 {/* Active Team */}
-                <div 
+                <div
                     onClick={() => onNavigate('team')}
                     className="glass-panel p-4 border-l-4 border-l-blue-500 cursor-pointer active:scale-95 transition-all"
                 >
@@ -113,11 +86,11 @@ const Dashboard: React.FC<Props> = ({ user, onNavigate }) => {
             <div className="glass-panel p-4">
                 <div className="flex justify-between items-center mb-3">
                     <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                        <TrendingUp size={16} className="text-emerald-400"/> Status Projektů
+                        <TrendingUp size={16} className="text-emerald-400" /> Status Projektů
                     </h3>
                     <span className="text-xs font-bold text-slate-500">{activeProjectsCount} Aktivní</span>
                 </div>
-                
+
                 {projects?.slice(0, 3).map(p => (
                     <div key={p.id} onClick={() => onNavigate('projects')} className="flex items-center justify-between py-3 border-b border-white/5 last:border-0 hover:bg-white/5 transition-colors -mx-4 px-4 cursor-pointer">
                         <div className="flex flex-col">
@@ -130,7 +103,7 @@ const Dashboard: React.FC<Props> = ({ user, onNavigate }) => {
                         </div>
                     </div>
                 ))}
-                
+
                 <button onClick={() => onNavigate('projects')} className="w-full mt-2 py-2 text-xs font-bold text-blue-400 text-center hover:text-white transition-colors">
                     Zobrazit všechny
                 </button>
