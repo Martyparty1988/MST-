@@ -4,26 +4,23 @@
 
 :root {
   /* Enterprise Dark Theme Variables */
-  --bg-deep: #0B1120; /* Very dark navy/black */
-  --bg-surface: rgba(30, 41, 59, 0.7); /* Dark glass */
-  --primary-glow: rgba(56, 189, 248, 0.15); /* Sky blue glow */
+  --bg-deep: #020617;
+  --bg-surface: rgba(30, 41, 59, 0.65);
+  --primary-glow: rgba(56, 189, 248, 0.3);
   --border-subtle: rgba(255, 255, 255, 0.08);
-  --text-primary: #F1F5F9;
+  --text-primary: #F8FAFC;
   --text-secondary: #94A3B8;
 }
 
 body {
   margin: 0;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen', 'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue', sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  
-  /* Deep Dark Gradient Background */
+  /* Deep Dark Gradient Background - Enhanced */
   background-color: #020617;
   background-image: 
-    radial-gradient(at 0% 0%, rgba(14, 165, 233, 0.15) 0px, transparent 50%),
-    radial-gradient(at 100% 100%, rgba(99, 102, 241, 0.15) 0px, transparent 50%);
-  
+    radial-gradient(circle at 15% 15%, rgba(14, 165, 233, 0.18) 0%, transparent 45%),
+    radial-gradient(circle at 85% 85%, rgba(99, 102, 241, 0.18) 0%, transparent 45%);
   background-attachment: fixed;
   background-size: cover;
   min-height: 100vh;
@@ -31,158 +28,135 @@ body {
   transition: background 0.3s ease;
 }
 
-/* --- UTILITY: Safe Area for Bottom Nav --- */
-.pb-safe {
-  padding-bottom: env(safe-area-inset-bottom);
-}
+.pb-safe { padding-bottom: env(safe-area-inset-bottom); }
 
 /* --- COMPONENTS --- */
 
-/* Dark Glass Panel (Enterprise Card) */
+/* Enhanced Glass Panel */
 .glass-panel {
-  background: rgba(15, 23, 42, 0.6); /* Slate-900 with opacity */
+  background: var(--bg-surface);
   box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.3);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
   border-radius: 20px;
-  border: 1px solid var(--border-subtle);
+  border: 1px solid rgba(255, 255, 255, 0.08);
   transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  position: relative;
+  overflow: hidden;
 }
 
 .glass-panel:hover {
   border-color: rgba(255, 255, 255, 0.15);
-  box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(56, 189, 248, 0.1);
+  box-shadow: 0 12px 40px 0 rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(56, 189, 248, 0.1);
+  transform: translateY(-2px);
+}
+
+/* Shimmer Animation Effect */
+@keyframes shimmer {
+  0% { transform: translateX(-150%); }
+  50% { transform: translateX(150%); }
+  100% { transform: translateX(150%); }
+}
+
+.animate-shimmer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.1), transparent);
+  transform: translateX(-150%);
+  animation: shimmer 2s infinite;
+}
+
+.animate-pulse-slow {
+    animation: pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite;
 }
 
 /* Input Fields */
 .glass-input {
-  background: rgba(2, 6, 23, 0.5); /* Very dark */
+  background: rgba(2, 6, 23, 0.5);
   border: 1px solid var(--border-subtle);
-  border-radius: 12px;
-  padding: 14px;
+  border-radius: 14px;
+  padding: 16px;
   color: #F8FAFC;
-  outline: none;
   font-weight: 500;
+  outline: none;
   transition: all 0.2s ease;
   width: 100%;
 }
 
-.glass-input::placeholder {
-  color: #475569;
-}
-
 .glass-input:focus {
-  border-color: #0EA5E9; /* Sky-500 */
-  box-shadow: 0 0 0 2px rgba(14, 165, 233, 0.2);
-  background: rgba(2, 6, 23, 0.8);
+  border-color: #0EA5E9;
+  box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.15);
+  background: rgba(2, 6, 23, 0.9);
 }
 
 /* Buttons */
 .glass-button {
-  background: rgba(30, 41, 59, 0.4);
+  background: rgba(30, 41, 59, 0.5);
   border: 1px solid var(--border-subtle);
   border-radius: 12px;
   font-weight: 600;
   color: #E2E8F0;
   transition: all 0.2s;
-  letter-spacing: 0.025em;
 }
 
-.glass-button:active {
-  transform: scale(0.98);
-  background: rgba(30, 41, 59, 0.6);
-}
+.glass-button:active { transform: scale(0.96); }
 
-.glass-button:hover {
-  background: rgba(255, 255, 255, 0.05);
-  border-color: rgba(255, 255, 255, 0.2);
-}
-
-/* Primary Action Button (Gradient) */
+/* Primary Action Button - Premium Gradient */
 .glass-button-primary {
   background: linear-gradient(135deg, #2563EB 0%, #0EA5E9 100%);
   color: white;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  box-shadow: 0 4px 15px rgba(14, 165, 233, 0.4);
-  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  box-shadow: 0 4px 20px rgba(14, 165, 233, 0.4);
+  border-radius: 14px;
   font-weight: 700;
-  text-shadow: 0 1px 2px rgba(0,0,0,0.2);
+  text-shadow: 0 1px 2px rgba(0,0,0,0.1);
+  position: relative;
+  overflow: hidden;
 }
 
-.glass-button-primary:active {
-  transform: scale(0.98);
-  box-shadow: 0 2px 8px rgba(14, 165, 233, 0.3);
+.glass-button-primary::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background: linear-gradient(rgba(255,255,255,0.1), transparent);
+  opacity: 0;
+  transition: opacity 0.2s;
 }
 
-.glass-button-primary:hover {
-  filter: brightness(1.1);
-}
+.glass-button-primary:hover::before { opacity: 1; }
+.glass-button-primary:active { transform: scale(0.96); box-shadow: 0 2px 10px rgba(14, 165, 233, 0.3); }
 
-/* --- UTILITIES --- */
-.text-glow {
-  text-shadow: 0 0 20px rgba(14, 165, 233, 0.5);
-}
-
-.border-glow {
-  box-shadow: 0 0 10px rgba(14, 165, 233, 0.3);
-}
-
-.animate-fade-in {
-  animation: fadeIn 0.4s ease-out forwards;
-}
+/* Animations */
+.animate-fade-in { animation: fadeIn 0.5s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
 
 @keyframes fadeIn {
-  from { opacity: 0; transform: translateY(10px); }
-  to { opacity: 1; transform: translateY(0); }
+  from { opacity: 0; transform: translateY(20px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
-/* --- SUNLIGHT MODE (High Contrast / Field Mode) --- */
-/* Keeps existing high contrast functionality but overrides heavily */
+/* --- SUNLIGHT MODE --- */
 body.sunlight-mode {
   background-image: none;
   background-color: #F8FAFC;
   color: #0F172A;
 }
-
 body.sunlight-mode .glass-panel {
   background: #FFFFFF;
-  border: 2px solid #0F172A;
-  box-shadow: 4px 4px 0px #0F172A;
+  border: 2px solid #E2E8F0;
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
   backdrop-filter: none;
-  border-radius: 8px;
+  border-radius: 16px;
   color: #0F172A;
 }
-
-body.sunlight-mode .glass-button {
-  background: #FFFFFF;
-  border: 2px solid #0F172A;
-  color: #0F172A;
-  box-shadow: 3px 3px 0px #0F172A;
-  border-radius: 6px;
-}
-
-body.sunlight-mode .glass-button:active {
-  transform: translate(2px, 2px);
-  box-shadow: 1px 1px 0px #0F172A;
-}
-
-body.sunlight-mode .glass-button-primary {
-  background: #0F172A;
-  color: #FFFFFF;
-  border: 2px solid #0F172A;
-  box-shadow: 3px 3px 0px rgba(0,0,0,0.3);
-  border-radius: 6px;
-}
-
 body.sunlight-mode .glass-input {
   background: #FFFFFF;
-  border: 2px solid #0F172A;
-  color: #000000;
-  border-radius: 6px;
+  border: 2px solid #CBD5E1;
+  color: #0F172A;
 }
-
-body.sunlight-mode .text-slate-200,
-body.sunlight-mode .text-slate-400,
-body.sunlight-mode .text-slate-500 {
-  color: #334155 !important;
+body.sunlight-mode .glass-button-primary {
+  background: #0F172A;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.2);
 }
