@@ -15,7 +15,7 @@
     "dexie-react-hooks": "1.1.7",
     "dexie": "3.2.4",
     "lucide-react": "0.263.1",
-    "crypto-js": "4.1.1"
+    "crypto-js": "4.2.0"
   },
   "devDependencies": {
     "@types/node": "^22.14.0",
